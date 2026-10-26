@@ -29,7 +29,10 @@ const ignored = new Set([
   '__pycache__',
 ])
 const locations = ['agents', 'claude', 'codex', 'cursor'] as const
-type ReadSkill = AuditEntry & { identity: string; digest: string }
+type ReadSkill = Omit<AuditEntry, 'contentGroup'> & {
+  identity: string
+  digest: string
+}
 
 export function parseAuditRequest(value: unknown): { projectPath?: string } {
   if (
@@ -111,6 +114,11 @@ function metadata(
       problem:
         'Missing description. Some tools may not discover or automatically select this skill.',
     }
+  if (name !== fallback)
+    return {
+      name,
+      problem: `Declared name "${name}" differs from folder "${fallback}". The Agent Skills format expects them to match; naming and discovery can vary between tools.`,
+    }
   return { name, problem: null }
 }
 
@@ -183,10 +191,8 @@ export async function auditSkills(
   { home = homedir(), signal }: { home?: string; signal?: AbortSignal } = {},
 ): Promise<AuditReport> {
   const userHome = await realpath(home)
-  const scanSignal = AbortSignal.any([
-    AbortSignal.timeout(20_000),
-    ...(signal ? [signal] : []),
-  ])
+  const budget = AbortSignal.timeout(20_000)
+  const scanSignal = AbortSignal.any([budget, ...(signal ? [signal] : [])])
   let project: string | null = null
   if (projectPath) {
     const expanded = projectPath.startsWith('~/')
@@ -229,9 +235,10 @@ export async function auditSkills(
     kind: AuditIssue['kind'],
     path: string,
     message: string,
+    coverage: 'complete' | 'partial' = 'partial',
   ) {
     issues.push({ rootId: root.id, kind, path, message })
-    if (kind !== 'metadata') root.status = 'partial'
+    if (coverage === 'partial') root.status = 'partial'
   }
   async function readSkill(
     root: AuditRoot,
@@ -241,14 +248,16 @@ export async function auditSkills(
     let handle: Awaited<ReturnType<typeof open>> | undefined
     let found = false
     try {
-      const info = await lstat(path)
+      const link = await lstat(path)
       found = true
+      const target = await realpath(path)
+      const info = link.isSymbolicLink() ? await lstat(target) : link
       if (!info.isFile()) {
         issue(
           root,
           'unsafe-file',
           path,
-          'SKILL.md is not a regular file. File symlinks and special files are not read; skill-folder symlinks are supported.',
+          'SKILL.md does not resolve to a regular file. Special files and directories are not read.',
         )
         return true
       }
@@ -270,7 +279,7 @@ export async function auditSkills(
         return true
       }
       handle = await open(
-        path,
+        target,
         constants.O_RDONLY |
           (constants.O_NOFOLLOW ?? 0) |
           (constants.O_NONBLOCK ?? 0),
@@ -312,15 +321,17 @@ export async function auditSkills(
         new TextDecoder('utf-8', { fatal: true }).decode(bytes),
         basename(directory),
       )
-      if (parsed.problem) issue(root, 'metadata', path, parsed.problem)
+      if (parsed.problem)
+        issue(root, 'metadata', path, parsed.problem, 'complete')
       skills.push({
         id: String(skills.length),
         rootId: root.id,
         name: parsed.name,
         directoryName: basename(directory),
         path,
-        target: await realpath(path),
-        identity: `${opened.dev}:${opened.ino}`,
+        target,
+        identity:
+          opened.ino === 0 ? `path:${target}` : `${opened.dev}:${opened.ino}`,
         digest: createHash('sha256').update(bytes).digest('hex'),
       })
       return true
@@ -374,13 +385,14 @@ export async function auditSkills(
             'broken-link',
             directory,
             'This link has no reachable target. Restore its source or remove it manually after checking your setup.',
+            depth === 0 ? 'partial' : 'complete',
           )
           return
         }
         throw error
       }
       if (!(await stat(target)).isDirectory()) {
-        if (depth === 0 || link.isSymbolicLink())
+        if (depth === 0)
           issue(
             root,
             'unsafe-file',
@@ -390,10 +402,17 @@ export async function auditSkills(
         return
       }
       if (ancestors.has(target)) {
-        issue(root, 'cycle', directory, 'A circular folder link was skipped.')
+        issue(
+          root,
+          'cycle',
+          directory,
+          'A circular folder link was skipped.',
+          'complete',
+        )
         return
       }
       if (await readSkill(root, directory)) return
+      if (ignored.has(basename(directory))) return
       if (depth >= limits.depth) {
         issue(
           root,
@@ -423,7 +442,6 @@ export async function auditSkills(
         }
         if (
           child.name.startsWith('.') ||
-          ignored.has(child.name) ||
           (!child.isDirectory() && !child.isSymbolicLink())
         )
           continue
@@ -443,10 +461,32 @@ export async function auditSkills(
       )
     }
   }
-  for (const root of roots) await walk(root, root.path, new Set(), 0)
-  const entries = skills.map(
-    ({ identity: _identity, digest: _digest, ...entry }) => entry,
-  )
+  for (const [index, root] of roots.entries()) {
+    try {
+      await walk(root, root.path, new Set(), 0)
+    } catch (error) {
+      signal?.throwIfAborted()
+      if (!budget.aborted) throw error
+      for (const remaining of roots.slice(index))
+        issue(
+          remaining,
+          'limit',
+          remaining.path,
+          'The 20-second scan limit was reached. Results collected so far are shown; this location was not fully checked.',
+        )
+      break
+    }
+  }
+  signal?.throwIfAborted()
+  const contentGroups = new Map<string, Map<string, string>>()
+  const entries = skills.map(({ identity: _identity, digest, ...entry }) => {
+    const name = entry.name.toLowerCase()
+    const groups = contentGroups.get(name) ?? new Map<string, string>()
+    const contentGroup = groups.get(digest) ?? String(groups.size + 1)
+    groups.set(digest, contentGroup)
+    contentGroups.set(name, groups)
+    return { ...entry, contentGroup }
+  })
   return {
     scannedAt: new Date().toISOString(),
     projectPath: project,

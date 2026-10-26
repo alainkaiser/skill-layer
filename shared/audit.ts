@@ -27,6 +27,7 @@ export type AuditEntry = {
   directoryName: string
   path: string
   target: string
+  contentGroup: string
 }
 export type AuditFinding = {
   kind: (typeof auditKinds)[number]
@@ -96,6 +97,7 @@ export function parseAuditReport(value: unknown): AuditReport {
       directoryName: text(entry.directoryName),
       path: text(entry.path),
       target: text(entry.target),
+      contentGroup: text(entry.contentGroup),
     }
   })
   const entryIds = new Set(entries.map((entry) => entry.id))

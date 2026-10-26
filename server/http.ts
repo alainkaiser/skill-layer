@@ -278,7 +278,7 @@ export async function startServer(options: {
           )
             throw new HttpError(
               504,
-              'The audit stopped before it finished. Try again with fewer locations.',
+              'The audit was interrupted. Run it again when the local app is available.',
             )
           throw error
         } finally {

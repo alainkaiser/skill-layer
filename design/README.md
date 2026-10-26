@@ -16,7 +16,7 @@ One maintained React interface manages references and collections. New libraries
 - Collection actions support rename and deletion. Deleting a collection keeps skills and selection, removing only memberships. Deleting the active collection returns to All skills and clears search.
 - Each skill has a visible action menu: Manage collections, contextual Remove from collection with Undo, and confirmed Remove from library. Library removal also clears memberships and selection; installed skills remain unaffected.
 - Mobile navigation collapses; the list scrolls while selection controls remain accessible.
-- Local audit is separate from library selection. A scan starts only on request, optionally includes a project folder, and returns read-only findings with paths and coverage limits. Shared files and matching copies are collapsed separately from conflicts and scan problems; navigating back preserves the library selection.
+- Local audit is separate from library selection. A scan starts only on request, optionally includes a project folder, and returns read-only findings with paths and coverage limits. Conflicts group identical definitions together; the heading counts distinct skill names while preserving both content and precedence findings. Shared files and matching copies are collapsed separately from conflicts and scan problems. Partial results survive limits; navigating back preserves the library selection.
 
 ## Visual direction
 

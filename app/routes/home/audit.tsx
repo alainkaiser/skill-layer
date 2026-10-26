@@ -38,6 +38,24 @@ const findingCopy = {
   },
 }
 
+function Location({ entry, name }: { entry: AuditEntry; name: string }) {
+  return (
+    <li className="min-w-0">
+      <p className="break-all font-mono text-sm sm:text-xs">{entry.path}</p>
+      {entry.path !== entry.target && (
+        <p className="mt-1 break-all text-muted-foreground text-sm sm:text-xs">
+          Links to <span className="font-mono">{entry.target}</span>
+        </p>
+      )}
+      {entry.name !== name && (
+        <p className="text-muted-foreground text-sm">
+          Declared name: {entry.name}
+        </p>
+      )}
+    </li>
+  )
+}
+
 function Finding({
   finding,
   entries,
@@ -46,6 +64,15 @@ function Finding({
   entries: AuditEntry[]
 }) {
   const copy = findingCopy[finding.kind]
+  const locations = entries.filter((entry) =>
+    finding.entryIds.includes(entry.id),
+  )
+  const groups = new Map<string, AuditEntry[]>()
+  for (const entry of locations) {
+    const group = groups.get(entry.contentGroup) ?? []
+    group.push(entry)
+    groups.set(entry.contentGroup, group)
+  }
   return (
     <details className="border-border border-b last:border-b-0">
       <summary className="focus-ring flex cursor-pointer list-none items-start gap-3 rounded-sm py-3 [&::-webkit-details-marker]:hidden">
@@ -59,27 +86,43 @@ function Finding({
       </summary>
       <div className="space-y-3 pb-4 pl-7">
         <p className="max-w-[80ch] text-muted-foreground">{copy.description}</p>
-        <ul className="space-y-2" aria-label={`Locations for ${finding.name}`}>
-          {entries
-            .filter((entry) => finding.entryIds.includes(entry.id))
-            .map((entry) => (
-              <li key={entry.id} className="min-w-0">
-                <p className="break-all font-mono text-sm sm:text-xs">
-                  {entry.path}
-                </p>
-                {entry.path !== entry.target && (
-                  <p className="mt-1 break-all text-muted-foreground text-sm sm:text-xs">
-                    Links to <span className="font-mono">{entry.target}</span>
-                  </p>
-                )}
-                {entry.name !== finding.name && (
-                  <p className="text-muted-foreground text-sm">
-                    Declared name: {entry.name}
-                  </p>
-                )}
-              </li>
+        {finding.kind === 'conflict' ? (
+          <>
+            <p className="max-w-[80ch] text-muted-foreground">
+              Locations in the same content group have identical SKILL.md files.
+              Group numbers do not indicate which is newer or preferred.
+            </p>
+            {[...groups].map(([group, members]) => (
+              <div key={group} className="space-y-2">
+                <h3 className="font-medium">
+                  Content group {group} · {members.length}{' '}
+                  {members.length === 1 ? 'location' : 'locations'}
+                </h3>
+                <ul
+                  className="space-y-2"
+                  aria-label={`Content group ${group} for ${finding.name}`}
+                >
+                  {members.map((entry) => (
+                    <Location
+                      key={entry.id}
+                      entry={entry}
+                      name={finding.name}
+                    />
+                  ))}
+                </ul>
+              </div>
             ))}
-        </ul>
+          </>
+        ) : (
+          <ul
+            className="space-y-2"
+            aria-label={`Locations for ${finding.name}`}
+          >
+            {locations.map((entry) => (
+              <Location key={entry.id} entry={entry} name={finding.name} />
+            ))}
+          </ul>
+        )}
       </div>
     </details>
   )
@@ -118,14 +161,17 @@ function Findings({
 }
 
 function Results({ report }: { report: AuditReport }) {
-  const concerns =
-    report.issues.length +
-    report.findings.filter(
-      (finding) =>
-        finding.kind === 'conflict' || finding.kind === 'claude-precedence',
-    ).length
+  const namesToReview = new Set(
+    report.findings
+      .filter(
+        (finding) =>
+          finding.kind === 'conflict' || finding.kind === 'claude-precedence',
+      )
+      .map((finding) => finding.name.toLowerCase()),
+  ).size
   const partial = report.roots.some((root) => root.status === 'partial')
-  const StatusIcon = concerns ? TriangleAlert : Check
+  const StatusIcon =
+    namesToReview || report.issues.length || partial ? TriangleAlert : Check
   return (
     <section aria-label="Audit results" className="mt-8">
       <div className="mb-5 flex items-start gap-3">
@@ -135,9 +181,13 @@ function Results({ report }: { report: AuditReport }) {
         />
         <div className="min-w-0">
           <h2 className="font-semibold text-lg">
-            {concerns
-              ? `${concerns} ${concerns === 1 ? 'finding' : 'findings'} to review`
-              : 'No issues found in the scanned locations'}
+            {namesToReview
+              ? `${namesToReview} ${namesToReview === 1 ? 'skill name' : 'skill names'} to review`
+              : report.issues.length
+                ? 'Scan problems to review'
+                : partial
+                  ? 'Scan incomplete'
+                  : 'No issues found in the scanned locations'}
           </h2>
           <p className="mt-1 text-muted-foreground">
             {report.entries.length} skill locations checked ·{' '}
@@ -311,7 +361,8 @@ export function LocalAudit() {
             Checks .agents/skills, .claude/skills, .codex/skills, and
             .cursor/skills in your home folder and the exact project folder you
             choose. It follows skill-folder links and reads SKILL.md definitions
-            locally. No file contents are sent to an external service.
+            locally, including file links that resolve to regular files. No file
+            contents are sent to an external service.
           </p>
           <p>
             It compares definitions, not supporting scripts or resources.
@@ -326,8 +377,9 @@ export function LocalAudit() {
           </p>
           <p>
             Scans stop at eight directory levels, 5,000 entries, 2,000 skills,
-            256 KiB per file, 16 MiB total, or 20 seconds. Skipped locations are
-            reported.
+            256 KiB per file, 16 MiB total, or 20 seconds. Results collected
+            before a limit are retained, and locations that could not be fully
+            checked are reported.
           </p>
           <p className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Link2 aria-hidden="true" className="size-4 shrink-0" />

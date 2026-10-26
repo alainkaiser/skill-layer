@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {
+import fs, {
   link,
   mkdir,
   mkdtemp,
@@ -8,6 +8,7 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
@@ -106,7 +107,7 @@ test('Claude precedence is tied to folder names and never inferred for Codex', a
   assert.equal(report.roots.length, 8)
 })
 
-test('broken links, file symlinks, cycles, malformed metadata and missing roots are explicit', async (t) => {
+test('broken links and cycles are reported without claiming missing coverage', async (t) => {
   const { home, skill } = await fixture(t)
   const root = join(home, '.agents/skills')
   const bad = await skill(root, 'bad')
@@ -116,16 +117,16 @@ test('broken links, file symlinks, cycles, malformed metadata and missing roots 
   )
   await symlink(join(home, 'absent'), join(root, 'broken'), 'dir')
   await symlink(root, join(root, 'cycle'), 'dir')
-  await mkdir(join(root, 'linked-file'))
-  await symlink(join(bad, 'SKILL.md'), join(root, 'linked-file/SKILL.md'))
+  await writeFile(join(home, 'README.md'), 'Not a skill')
+  await symlink(join(home, 'README.md'), join(root, 'README.md'))
   const report = await auditSkills({}, { home })
   assert.deepEqual(
     new Set(report.issues.map((issue) => issue.kind)),
-    new Set(['broken-link', 'unsafe-file', 'cycle', 'metadata']),
+    new Set(['broken-link', 'cycle', 'metadata']),
   )
   assert.equal(
     report.roots.find((root) => root.location === 'agents')?.status,
-    'partial',
+    'scanned',
   )
   assert.equal(
     report.roots.filter((root) => root.status === 'missing').length,
@@ -206,4 +207,180 @@ test('a known root that is a regular file is reported as incomplete', async (t) 
     'partial',
   )
   assert.equal(report.issues[0].kind, 'unsafe-file')
+})
+
+test('skill definitions are checked before excluding dependency and build folders', async (t) => {
+  const { home, skill } = await fixture(t)
+  const names = ['build', 'dist', 'vendor', 'node_modules', '__pycache__']
+  for (const name of names) await skill(join(home, '.agents/skills'), name)
+  await skill(join(home, '.claude/skills'), 'build', 'Other instructions')
+  await skill(join(home, '.cursor/skills/node_modules'), 'not-a-skill-root')
+  const report = await auditSkills({}, { home })
+  assert.deepEqual(
+    report.entries.map((entry) => entry.name).sort(),
+    [...names, 'build'].sort(),
+  )
+  assert.equal(
+    report.findings.find((finding) => finding.name === 'build')?.kind,
+    'conflict',
+  )
+  assert.equal(report.issues.length, 0)
+})
+
+test('content groups distinguish matching copies within a conflict without exposing hashes', async (t) => {
+  const { home, skill } = await fixture(t)
+  await skill(join(home, '.agents/skills'), 'tdd')
+  await skill(join(home, '.claude/skills'), 'tdd')
+  await skill(join(home, '.cursor/skills'), 'tdd', 'Other instructions')
+  const report = parseAuditReport(await auditSkills({}, { home }))
+  const [canonical, copy, different] = report.entries
+  assert.equal(canonical.contentGroup, copy.contentGroup)
+  assert.notEqual(canonical.contentGroup, different.contentGroup)
+  assert.deepEqual(
+    report.findings.map((finding) => finding.kind),
+    ['conflict'],
+  )
+  assert.ok(
+    report.entries.every(
+      (entry) => !('digest' in entry) && !('identity' in entry),
+    ),
+  )
+  assert.ok(!JSON.stringify(report).includes('Other instructions'))
+  const invalid = structuredClone(report)
+  Reflect.deleteProperty(invalid.entries[0], 'contentGroup')
+  assert.throws(() => parseAuditReport(invalid), /invalid audit text/)
+})
+
+test('folder and metadata name mismatches are reported without dropping skills', async (t) => {
+  const { home, skill } = await fixture(t)
+  await skill(join(home, '.agents/skills'), 'deploy', 'Guidance', 'deploy-a')
+  await skill(join(home, '.cursor/skills'), 'deploy', 'Guidance', 'deploy-b')
+  const report = await auditSkills({}, { home })
+  assert.equal(report.entries.length, 2)
+  assert.equal(report.issues.length, 2)
+  assert.ok(
+    report.issues.every(
+      (issue) =>
+        issue.kind === 'metadata' &&
+        issue.message.includes('differs from folder'),
+    ),
+  )
+  assert.ok(report.roots.every((root) => root.status !== 'partial'))
+})
+
+test('file links share regular definitions while unreadable definitions remain incomplete', async (t) => {
+  const { home, skill } = await fixture(t)
+  const source = await skill(join(home, '.agents/skills'), 'design')
+  const root = join(home, '.claude/skills')
+  await mkdir(join(root, 'design'), { recursive: true })
+  await symlink(join(source, 'SKILL.md'), join(root, 'design/SKILL.md'))
+  let report = await auditSkills({}, { home })
+  assert.deepEqual(
+    report.findings.map((finding) => finding.kind),
+    ['shared'],
+  )
+  assert.equal(report.issues.length, 0)
+  assert.equal(report.entries[0].target, report.entries[1].target)
+  await mkdir(join(root, 'broken'))
+  await symlink(join(home, 'absent'), join(root, 'broken/SKILL.md'))
+  await mkdir(join(root, 'special/SKILL.md'), { recursive: true })
+  await writeFile(join(home, 'large.md'), 'x'.repeat(262_145))
+  await mkdir(join(root, 'large'))
+  await symlink(join(home, 'large.md'), join(root, 'large/SKILL.md'))
+  report = await auditSkills({}, { home })
+  assert.deepEqual(
+    new Set(report.issues.map((issue) => issue.kind)),
+    new Set(['unreadable', 'unsafe-file', 'limit']),
+  )
+  assert.equal(
+    report.roots.find((root) => root.location === 'claude')?.status,
+    'partial',
+  )
+})
+
+test('unknown file identifiers do not merge independent definitions', async (t) => {
+  const { home, skill } = await fixture(t)
+  await skill(join(home, '.agents/skills'), 'design')
+  await skill(join(home, '.claude/skills'), 'design')
+  const lstat = fs.lstat
+  const openFile = fs.open
+  const inspecting = t.mock.method(
+    fs,
+    'lstat',
+    async (path: Parameters<typeof fs.lstat>[0]) => {
+      const info = await lstat(path)
+      info.ino = 0
+      return info
+    },
+  )
+  const opening = t.mock.method(
+    fs,
+    'open',
+    async (...args: Parameters<typeof fs.open>) => {
+      const handle = await openFile(...args)
+      const stat = handle.stat.bind(handle)
+      t.mock.method(handle, 'stat', async () => {
+        const info = await stat()
+        info.ino = 0
+        return info
+      })
+      return handle
+    },
+  )
+  syncBuiltinESMExports()
+  t.after(() => {
+    inspecting.mock.restore()
+    opening.mock.restore()
+    syncBuiltinESMExports()
+  })
+  const report = await auditSkills({}, { home })
+  assert.deepEqual(
+    report.findings.map((finding) => finding.kind),
+    ['matching'],
+  )
+  assert.equal(report.issues.length, 0)
+})
+
+test('time limits retain collected results and identify unchecked roots', async (t) => {
+  const { home, skill } = await fixture(t)
+  await skill(join(home, '.agents/skills'), 'first')
+  await skill(join(home, '.cursor/skills'), 'later')
+  const deadline = new AbortController()
+  t.mock.method(AbortSignal, 'timeout', () => deadline.signal)
+  const openFile = fs.open
+  const opening = t.mock.method(
+    fs,
+    'open',
+    async (...args: Parameters<typeof fs.open>) => {
+      const handle = await openFile(...args)
+      const close = handle.close.bind(handle)
+      t.mock.method(handle, 'close', async () => {
+        await close()
+        deadline.abort(new DOMException('Timed out', 'TimeoutError'))
+      })
+      return handle
+    },
+  )
+  syncBuiltinESMExports()
+  t.after(() => {
+    opening.mock.restore()
+    syncBuiltinESMExports()
+  })
+  const report = parseAuditReport(await auditSkills({}, { home }))
+  assert.deepEqual(
+    report.entries.map((entry) => entry.name),
+    ['first'],
+  )
+  assert.ok(
+    report.issues.some(
+      (issue) => issue.kind === 'limit' && issue.message.includes('20-second'),
+    ),
+  )
+  assert.equal(
+    report.roots.find((root) => root.location === 'cursor')?.status,
+    'partial',
+  )
+  await assert.rejects(auditSkills({}, { home, signal: AbortSignal.abort() }), {
+    name: 'AbortError',
+  })
 })
