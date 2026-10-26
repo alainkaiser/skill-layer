@@ -56,6 +56,6 @@ The app uses React, React Router SPA framework mode, Tailwind CSS, Base UI, and 
 
 `npm pack` builds a local package containing the launcher and UI. It can be tried with `npx --package /absolute/path/skill-layer-0.1.0.tgz skill-layer`. This package has **not been published**; `npx skill-layer` is not a supported registry launch command yet.
 
-The packaged launcher and generated commands have been exercised on macOS. Linux execution, Windows execution, external Safari, and screen-reader behavior remain unverified. The initial command format targets zsh/bash; PowerShell and cmd support is not claimed. Registry publication awaits the package license decision; the package remains private in the meantime.
+The packaged launcher and generated commands have been exercised on macOS. Linux execution, Windows execution, external Safari, and screen-reader behavior remain unverified. The initial command format targets zsh/bash; PowerShell and cmd support is not claimed. The package is MIT licensed and prepared for distribution; registry publication remains a separate release step after review.
 
 See [product decisions](PRODUCT-NOTES.md) and [the interface brief](design/README.md).

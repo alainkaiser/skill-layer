@@ -1,6 +1,6 @@
 # Skill Layer — product notes
 
-Updated: 2026-10-26. Status: local application with durable storage, public GitHub capture, package verification, and a read-only local audit. Registry publication is not completed; the license decision is pending.
+Updated: 2026-10-26. Status: local application with durable storage, public GitHub capture, package verification, and a read-only local audit. The user chose the MIT license. Registry publication is a separate release step and is not completed.
 
 These notes combine the user's decisions with an assessment of the [Opus 5.5 review](t3-thread://v1/mcp:b7c78b1e-da57-43b3-a69f-63171bc21610). Review suggestions are not automatically requirements.
 
