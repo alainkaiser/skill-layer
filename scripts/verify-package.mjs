@@ -110,6 +110,37 @@ try {
     { cwd: scratch },
   )
   assert.match(help.stdout, /Usage: skill-layer/)
+  const installedPackage = join(install, 'node_modules/skill-layer')
+  const installedManifest = JSON.parse(
+    await readFile(join(installedPackage, 'package.json'), 'utf8'),
+  )
+  assert.deepEqual(Object.keys(installedManifest.dependencies), [
+    'isbot',
+    'yaml',
+  ])
+  const notices = await readFile(
+    join(installedPackage, 'build/client/THIRD-PARTY-NOTICES.md'),
+    'utf8',
+  )
+  for (const name of [
+    'react',
+    'react-router',
+    '@base-ui/react',
+    'lucide-react',
+    'scheduler',
+  ])
+    assert.ok(notices.includes(name), `notice for ${name}`)
+  assert.ok(notices.includes('Cole Bemis'), 'Feather-derived icon notice')
+  const fontNotices = await readFile(
+    join(installedPackage, 'build/client/FONT-LICENSES.txt'),
+    'utf8',
+  )
+  for (const name of [
+    '@fontsource-variable/geist',
+    '@fontsource-variable/geist-mono',
+    'SIL OPEN FONT LICENSE',
+  ])
+    assert.ok(fontNotices.includes(name), `font notice for ${name}`)
   let url = await start()
   const page = await fetch(url)
   assert.equal(page.status, 200)
@@ -137,7 +168,7 @@ try {
   url = await start()
   assert.deepEqual(await api(url, '/api/library'), saved)
   process.stdout.write(
-    'Packaged npm bin, client assets, API protection, empty audit, save and restart passed.\n',
+    'Packaged npm bin, runtime dependencies, third-party notices, client assets, API protection, empty audit, save and restart passed.\n',
   )
 } finally {
   await stop()
