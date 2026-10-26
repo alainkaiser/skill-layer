@@ -1,4 +1,11 @@
-import { Bookmark, ChevronDown, Folder, Inbox, Plus } from 'lucide-react'
+import {
+  Bookmark,
+  ChevronDown,
+  Folder,
+  Inbox,
+  Plus,
+  ScanSearch,
+} from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Button } from '~/components/ui/button'
 import type { Collection, Skill, View } from '~/data/library'
@@ -172,6 +179,22 @@ export function Sidebar({
             <br className="hidden md:block" /> you use together.
           </p>
         )}
+        <div className="mt-6 border-border border-t pt-4">
+          <button
+            type="button"
+            onClick={() => navigate({ kind: 'audit' })}
+            aria-current={view.kind === 'audit' ? 'page' : undefined}
+            className={cn(
+              'touch-target focus-ring flex h-10 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium md:h-9',
+              view.kind === 'audit'
+                ? 'bg-accent text-accent-foreground'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+            )}
+          >
+            <ScanSearch className="size-4 shrink-0" aria-hidden="true" />
+            Local audit
+          </button>
+        </div>
       </nav>
     </aside>
   )

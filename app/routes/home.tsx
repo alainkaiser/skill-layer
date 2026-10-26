@@ -4,6 +4,7 @@ import type { Collection, LibraryDocument, Skill, View } from '~/data/library'
 import { loadLibrary } from '~/lib/api'
 import { useLibrary } from '~/lib/use-library'
 import type { Route } from './+types/home'
+import { LocalAudit } from './home/audit'
 import { OrganizeDialog } from './home/collection-dialog'
 import { CollectionNameDialog } from './home/collection-name-dialog'
 import { CommandsDialog } from './home/commands-dialog'
@@ -215,47 +216,51 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         />
         <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-            <Library
-              searchRef={searchRef}
-              skills={skills}
-              visible={visible}
-              collections={collections}
-              selected={selected}
-              view={view}
-              query={query}
-              onQuery={setQuery}
-              onSelect={selectSkill}
-              onAddVisible={addVisible}
-              onSave={() => setDialog({ kind: 'save' })}
-              onCollectionCommands={(collection, trigger) =>
-                setDialog({
-                  kind: 'collection-commands',
-                  collection,
-                  skills: skills.filter((skill) =>
-                    skill.collections.includes(collection.id),
-                  ),
-                  trigger,
-                })
-              }
-              onOrganize={(skill, trigger) =>
-                setDialog({ kind: 'organize', skill, trigger })
-              }
-              onRemoveMembership={removeMembership}
-              onRemoveSkill={async (id) => {
-                const saved = await save(
-                  (current) => ({
-                    ...current,
-                    skills: current.skills.filter((skill) => skill.id !== id),
-                  }),
-                  'Skill removed from your library.',
-                )
-                if (saved) selectSkill(id, false)
-                return saved
-              }}
-              onBrowse={() => changeView({ kind: 'all' })}
-            />
+            {view.kind === 'audit' ? (
+              <LocalAudit />
+            ) : (
+              <Library
+                searchRef={searchRef}
+                skills={skills}
+                visible={visible}
+                collections={collections}
+                selected={selected}
+                view={view}
+                query={query}
+                onQuery={setQuery}
+                onSelect={selectSkill}
+                onAddVisible={addVisible}
+                onSave={() => setDialog({ kind: 'save' })}
+                onCollectionCommands={(collection, trigger) =>
+                  setDialog({
+                    kind: 'collection-commands',
+                    collection,
+                    skills: skills.filter((skill) =>
+                      skill.collections.includes(collection.id),
+                    ),
+                    trigger,
+                  })
+                }
+                onOrganize={(skill, trigger) =>
+                  setDialog({ kind: 'organize', skill, trigger })
+                }
+                onRemoveMembership={removeMembership}
+                onRemoveSkill={async (id) => {
+                  const saved = await save(
+                    (current) => ({
+                      ...current,
+                      skills: current.skills.filter((skill) => skill.id !== id),
+                    }),
+                    'Skill removed from your library.',
+                  )
+                  if (saved) selectSkill(id, false)
+                  return saved
+                }}
+                onBrowse={() => changeView({ kind: 'all' })}
+              />
+            )}
           </div>
-          {selectedSkills.length > 0 && (
+          {view.kind !== 'audit' && selectedSkills.length > 0 && (
             <SelectionBar
               selected={selectedSkills.length}
               outside={outside}

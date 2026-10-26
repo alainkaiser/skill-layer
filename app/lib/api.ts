@@ -1,4 +1,5 @@
 import type { LibraryDocument, ResolvedSource } from '~/data/library'
+import { parseAuditReport } from '../../shared/audit'
 import { parseLibrary, parseResolvedSource } from '../../shared/library-schema'
 
 async function checkedResponse(response: Response) {
@@ -49,4 +50,19 @@ export async function resolveSource(
     }),
   )
   return parseResolvedSource(await response.json())
+}
+
+export async function scanLocalSkills(
+  projectPath: string,
+  signal: AbortSignal,
+) {
+  const response = await checkedResponse(
+    await fetch('/api/audit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Skill-Layer': '1' },
+      body: JSON.stringify({ projectPath }),
+      signal,
+    }),
+  )
+  return parseAuditReport(await response.json())
 }

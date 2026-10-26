@@ -16,8 +16,10 @@ import { join } from 'node:path'
 import { after, type TestContext, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { parseAuditReport } from '../shared/audit.js'
 import type { LibraryDocument } from '../shared/library.js'
 import { MAX_LIBRARY_BYTES, parseLibrary } from '../shared/library-schema.js'
+import { auditSkills } from './audit.js'
 import { type Resolver, startServer } from './http.js'
 import { type LibraryStore, openLibraryStore } from './store.js'
 
@@ -53,6 +55,7 @@ async function fixture(
   t: TestContext,
   resolver: Resolver = async () => resolved,
   transformStore: (store: LibraryStore) => LibraryStore = (store) => store,
+  audit?: typeof auditSkills,
 ) {
   const dir = await mkdtemp(join(tmpdir(), 'skill-layer-http-'))
   temporaryDirectories.push(dir)
@@ -67,7 +70,12 @@ async function fixture(
   await writeFile(join(staticDir, '.hidden'), 'hidden')
   await writeFile(join(dir, 'private.txt'), 'outside-static-secret')
   const store = transformStore(await openLibraryStore(dataDir))
-  const app = await startServer({ store, resolveSkills: resolver, staticDir })
+  const app = await startServer({
+    store,
+    resolveSkills: resolver,
+    staticDir,
+    audit,
+  })
   t.after(() => app.close())
   return { ...app, dir, staticDir, dataDir, store }
 }
@@ -541,4 +549,94 @@ test('resolver input preserves multiline copied commands for command validation'
   })
   assert.equal(response.status, 200)
   assert.deepEqual(await response.json(), resolved)
+})
+
+test('audit rejects cross-origin and malformed requests before scanning', async (t) => {
+  let calls = 0
+  const app = await fixture(t, undefined, undefined, async () => {
+    calls++
+    throw new Error('Unexpected scan')
+  })
+  assert.equal(
+    (
+      await api(
+        app.url,
+        '/api/audit',
+        'POST',
+        {},
+        { Origin: 'https://example.com' },
+      )
+    ).status,
+    403,
+  )
+  assert.equal(
+    (await fetch(`${app.url}/api/audit`, { method: 'POST', body: '{}' }))
+      .status,
+    403,
+  )
+  assert.equal((await api(app.url, '/api/audit')).status, 405)
+  assert.equal(
+    (await api(app.url, '/api/audit', 'POST', { roots: ['/'] })).status,
+    400,
+  )
+  assert.equal(
+    (await api(app.url, '/api/audit', 'POST', { projectPath: '../private' }))
+      .status,
+    400,
+  )
+  assert.equal(calls, 0)
+})
+
+test('audit returns filesystem findings without changing library or skill contents', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'skill-layer-audit-api-'))
+  temporaryDirectories.push(home)
+  const skillDir = join(home, '.agents/skills/example')
+  await mkdir(skillDir, { recursive: true })
+  const contents =
+    '---\nname: example\ndescription: Test\n---\nPrivate instructions stay local\n'
+  await writeFile(join(skillDir, 'SKILL.md'), contents)
+  const app = await fixture(t, undefined, undefined, (input, options) =>
+    auditSkills(input, { ...options, home }),
+  )
+  const before = await app.store.read()
+  const response = await api(app.url, '/api/audit', 'POST', {})
+  assert.equal(response.status, 200)
+  const report = parseAuditReport(await response.json())
+  assert.equal(report.entries[0].name, 'example')
+  assert.equal(report.roots.length, 4)
+  assert.ok(!JSON.stringify(report).includes('Private instructions'))
+  assert.deepEqual(await app.store.read(), before)
+  assert.equal(await readFile(join(skillDir, 'SKILL.md'), 'utf8'), contents)
+})
+
+test('audit permits one scan and cancels it when the server closes', async (t) => {
+  const events = new EventEmitter()
+  const started = once(events, 'started')
+  const cancelled = once(events, 'cancelled')
+  const app = await fixture(
+    t,
+    undefined,
+    undefined,
+    async (_input, options) => {
+      events.emit('started')
+      await new Promise<void>((resolve) =>
+        options?.signal?.addEventListener(
+          'abort',
+          () => {
+            events.emit('cancelled')
+            resolve()
+          },
+          { once: true },
+        ),
+      )
+      throw new DOMException('Aborted', 'AbortError')
+    },
+  )
+  const first = api(app.url, '/api/audit', 'POST', {})
+  await started
+  assert.equal((await api(app.url, '/api/audit', 'POST', {})).status, 409)
+  const closing = app.close()
+  await cancelled
+  assert.equal((await first).status, 504)
+  await closing
 })

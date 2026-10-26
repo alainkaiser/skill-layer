@@ -1,6 +1,6 @@
 # Skill Layer — product notes
 
-Updated: 2026-10-23. Status: local application implementation, with durable storage, real public GitHub capture, and a local package launcher. Registry publication is not authorized or completed.
+Updated: 2026-10-26. Status: local application with durable storage, public GitHub capture, package verification, and a read-only local audit. Registry publication is not completed; the license decision is pending.
 
 These notes combine the user's decisions with an assessment of the [Opus 5.5 review](t3-thread://v1/mcp:b7c78b1e-da57-43b3-a69f-63171bc21610). Review suggestions are not automatically requirements.
 
@@ -12,6 +12,7 @@ These notes combine the user's decisions with an assessment of the [Opus 5.5 rev
 - For a project, select collections and individual skills, adjust the selection, and generate commands for the existing skills CLI. The user copies and runs the commands.
 - Use `npx skills add` and its documented options for generated installation commands. The existing CLI owns installation behavior and harness-specific file placement; Skill Layer must not recreate installers, directory mappings, or linking behavior.
 - Skill Layer does not execute installations or manage their state, updates, removal, or synchronization.
+- A separate, explicitly started Local audit can inspect known user and project skill folders. It reports shared files, matching definitions, possible name conflicts, documented Claude Code precedence, and scan problems. This is read-only diagnosis, not installation management or automatic cleanup; audit results are not saved to the reference library.
 - Prefer a locally launched browser UI, inspired by MCP Inspector's launch experience. Neither a native application nor an MCP integration is required.
 - Simplicity is a core screen-design constraint: keep navigation, controls, and steps focused on the two accepted workflows. Screen design uses the [design skill](/Users/alainkaiser/.agents/skills/design/SKILL.md). The user authorized beginning that phase after agreeing the workflows.
 - The user approved keeping the first screen structure and refining its details. The first refinement makes the empty starting state explicit.
@@ -65,4 +66,4 @@ A small evaluation using representative skills and two or three real project sel
 
 ## Next product work
 
-Use a few real project selections to assess capture effort, collection reuse, and command usefulness. Keep installed skills untouched while evaluating the library. Broader source coverage, a capture CLI, synchronization, and registry publication require separate decisions.
+Use a few real project selections to assess capture effort, collection reuse, and command usefulness. Evaluate the Local audit on representative setups before expanding coverage beyond known user roots and a chosen project folder. It compares SKILL.md definitions, not complete folders or running harness state. Shared symlinks are expected; matching definitions are not sufficient evidence to delete a copy. Broader source coverage, a capture CLI, synchronization, and registry publication require separate decisions.

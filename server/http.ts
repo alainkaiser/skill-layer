@@ -15,6 +15,7 @@ import {
   parseResolvedSource,
   REFERENCE_TOO_LONG_MESSAGE,
 } from '../shared/library-schema.js'
+import { auditSkills, parseAuditRequest } from './audit.js'
 import { HttpError, hasCode } from './errors.js'
 import { ResolveError } from './resolver-error.js'
 import type { LibraryStore } from './store.js'
@@ -196,6 +197,7 @@ export async function startServer(options: {
   resolveSkills: Resolver
   staticDir: string
   port?: number
+  audit?: typeof auditSkills
 }): Promise<{ url: string; close: () => Promise<void> }> {
   const root = await realpath(options.staticDir)
   const index = await staticFile(root, '/index.html')
@@ -204,6 +206,7 @@ export async function startServer(options: {
   let origin = ''
   let closing: Promise<void> | undefined
   const resolutions = new Set<AbortController>()
+  let auditing = false
   const server = createServer(
     {
       maxHeaderSize: 16_384,
@@ -246,6 +249,45 @@ export async function startServer(options: {
           403,
           'API requests require the X-Skill-Layer: 1 header.',
         )
+      if (path === '/api/audit' && request.method === 'POST') {
+        const input = parseAuditRequest(await readJson(request, 16_384))
+        if (auditing)
+          throw new HttpError(
+            409,
+            'A local audit is already running. Try again when it finishes.',
+          )
+        auditing = true
+        const controller = new AbortController()
+        resolutions.add(controller)
+        const disconnected = () => controller.abort()
+        response.once('close', disconnected)
+        try {
+          json(
+            response,
+            200,
+            await (options.audit ?? auditSkills)(input, {
+              signal: controller.signal,
+            }),
+          )
+        } catch (error) {
+          if (error instanceof HttpError) throw error
+          if (
+            controller.signal.aborted ||
+            (error instanceof Error &&
+              ['TimeoutError', 'AbortError'].includes(error.name))
+          )
+            throw new HttpError(
+              504,
+              'The audit stopped before it finished. Try again with fewer locations.',
+            )
+          throw error
+        } finally {
+          auditing = false
+          resolutions.delete(controller)
+          response.off('close', disconnected)
+        }
+        return
+      }
       if (path === '/api/library' && request.method === 'GET') {
         json(response, 200, await options.store.read())
         return
@@ -294,7 +336,11 @@ export async function startServer(options: {
         }
         return
       }
-      if (path === '/api/library' || path === '/api/resolve')
+      if (
+        path === '/api/library' ||
+        path === '/api/resolve' ||
+        path === '/api/audit'
+      )
         throw new HttpError(405, 'Method not allowed.')
       throw new HttpError(404, 'API route not found.')
     }

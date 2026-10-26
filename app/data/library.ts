@@ -7,5 +7,5 @@ export type {
 } from '../../shared/library'
 
 export type View =
-  | { kind: 'all' | 'unsorted' }
+  | { kind: 'all' | 'unsorted' | 'audit' }
   | { kind: 'collection'; id: string }

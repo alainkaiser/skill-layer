@@ -16,6 +16,7 @@ One maintained React interface manages references and collections. New libraries
 - Collection actions support rename and deletion. Deleting a collection keeps skills and selection, removing only memberships. Deleting the active collection returns to All skills and clears search.
 - Each skill has a visible action menu: Manage collections, contextual Remove from collection with Undo, and confirmed Remove from library. Library removal also clears memberships and selection; installed skills remain unaffected.
 - Mobile navigation collapses; the list scrolls while selection controls remain accessible.
+- Local audit is separate from library selection. A scan starts only on request, optionally includes a project folder, and returns read-only findings with paths and coverage limits. Shared files and matching copies are collapsed separately from conflicts and scan problems; navigating back preserves the library selection.
 
 ## Visual direction
 
@@ -42,6 +43,8 @@ Checkboxes are 20px on mobile and 16px from the small breakpoint. Checkboxes and
 ## Boundaries
 
 Source resolution supports public GitHub repositories and checked-in SKILL.md metadata, not private sources, local paths, other Git hosts, or plugin manifest semantics. Capture is online; browsing saved data is local. There are no installation-state controls, harness preferences, automatic imports, or synchronization.
+
+Local audit reads only known skill directories and never captures local references into the library. It does not inspect plugins, managed or bundled skills, supporting resources, custom locations, or active harness sessions. A possible name conflict does not imply an override; direct personal/project Claude Code folder collisions use the documented precedence rule.
 
 Commands use POSIX shell syntax and preserve exact names. Distinct sources can still collide at an installation destination, so review prevents copying those selections. The app never executes installation commands.
 
