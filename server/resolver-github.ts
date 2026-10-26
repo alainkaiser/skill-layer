@@ -1,4 +1,4 @@
-import { ResolveError } from './resolver-error.js'
+import { ResolveError } from '../shared/resolver-error.js'
 
 export const limits = {
   timeoutMs: 20_000,

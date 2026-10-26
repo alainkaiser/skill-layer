@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { skillCommands } from '../app/lib/commands.js'
+import { canonicalSource, parseSourceInput } from '../shared/source-input.js'
 import { createSkillsResolver, ResolveError } from './resolve.js'
 import { limits } from './resolver-github.js'
-import { canonicalSource, parseSourceInput } from './source-input.js'
 
 const commitSha = 'a'.repeat(40)
 const treeSha = 'b'.repeat(40)

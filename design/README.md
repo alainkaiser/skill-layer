@@ -13,7 +13,8 @@ One maintained React interface manages references and collections. New libraries
 - Command review allows removal, checks installation-name collisions, and copies commands. The skills CLI chooses harnesses.
 - Save skill reads real public GitHub metadata, previews matching references, and detects duplicates before saving.
 - Preview and library descriptions show at most two lines, with Show more/Show less available when truncated.
-- Collection actions support rename and deletion. Deleting a collection keeps skills and selection, removing only memberships. Deleting the active collection returns to All skills and clears search.
+- Collection actions support sharing, rename, and deletion. Deleting a collection keeps skills and selection, removing only memberships. Deleting the active collection returns to All skills and clears search.
+- Import collection is a visible sidebar action. Pasted snapshots get a preview with an editable name and new/already-saved references. Existing metadata and memberships stay intact. Identical named collections open instead of duplicating; conflicting names get an editable alternative. Importing opens the collection and preserves command selection. Sharing is one-way, offline, and references-only.
 - Each skill has a visible action menu: Manage collections, contextual Remove from collection with Undo, and confirmed Remove from library. Library removal also clears memberships and selection; installed skills remain unaffected.
 - Mobile navigation collapses; the list scrolls while selection controls remain accessible.
 - Local audit is separate from library selection. A scan starts only on request, optionally includes a project folder, and returns read-only findings with paths and coverage limits. Conflicts group identical definitions together; the heading counts distinct skill names while preserving both content and precedence findings. Shared files and matching copies are collapsed separately from conflicts and scan problems. Partial results survive limits; navigating back preserves the library selection.
@@ -39,6 +40,7 @@ Checkboxes are 20px on mobile and 16px from the small breakpoint. Checkboxes and
 5. Rename or delete a collection. Remove a library reference using its action menu and confirmation.
 6. Reload and restart the server: references and collections remain, while temporary selection clears.
 7. Review and copy commands without executing them.
+8. Copy a collection from its menu, import it into a separate library, and preview existing references and name conflicts. Repeating an unchanged import opens the collection without saving another copy.
 
 ## Boundaries
 

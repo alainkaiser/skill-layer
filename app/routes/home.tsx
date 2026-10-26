@@ -8,6 +8,7 @@ import { LocalAudit } from './home/audit'
 import { OrganizeDialog } from './home/collection-dialog'
 import { CollectionNameDialog } from './home/collection-name-dialog'
 import { CommandsDialog } from './home/commands-dialog'
+import { ImportCollectionDialog } from './home/import-collection-dialog'
 import { Library } from './home/library'
 import { SaveDialog } from './home/save-dialog'
 import { SelectionBar } from './home/selection-bar'
@@ -29,6 +30,7 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
 
 type ActiveDialog =
   | { kind: 'save' | 'collection' }
+  | { kind: 'import-collection'; trigger: HTMLButtonElement }
   | { kind: 'commands'; trigger: HTMLButtonElement }
   | {
       kind: 'collection-commands'
@@ -44,7 +46,8 @@ type ActiveDialog =
     }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
-  const { library, saving, update } = useLibrary(loaderData)
+  const { library, saving, update, addSharedCollection } =
+    useLibrary(loaderData)
   const { skills, collections } = library
   const [selected, setSelected] = useState<string[]>([])
   const [view, setView] = useState<View>({ kind: 'all' })
@@ -182,6 +185,9 @@ export default function Home({ loaderData }: Route.ComponentProps) {
           view={view}
           onView={changeView}
           onCreateCollection={() => setDialog({ kind: 'collection' })}
+          onImportCollection={(trigger) =>
+            setDialog({ kind: 'import-collection', trigger })
+          }
           onRenameCollection={(id, name) =>
             save(
               (current) => ({
@@ -280,6 +286,21 @@ export default function Home({ loaderData }: Route.ComponentProps) {
           )}
         </main>
       </div>
+      {dialog?.kind === 'import-collection' && (
+        <ImportCollectionDialog
+          library={library}
+          finalFocus={() =>
+            dialog.trigger.isConnected ? dialog.trigger : searchRef.current
+          }
+          onClose={() => setDialog(null)}
+          onImport={addSharedCollection}
+          onOpen={(collection) => {
+            setDialog(null)
+            changeView({ kind: 'collection', id: collection.id })
+            requestAnimationFrame(() => searchRef.current?.focus())
+          }}
+        />
+      )}
       {dialog?.kind === 'save' && (
         <SaveDialog
           skills={skills}

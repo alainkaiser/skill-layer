@@ -32,6 +32,12 @@ Collection filters and searches preserve your selection. The selection bar offer
 
 For a whole collection, use Get collection commands in its header. This includes all its members even when search hides some, and leaves your broader selection untouched. If you organize skills before creating any collections, the dialog lets you name the first collection and add those skills in one step.
 
+### Sharing a collection
+
+Open a collection’s menu → **Share collection…** → **Copy collection**, then send the copied text. The recipient chooses **Import collection…** in the sidebar, pastes it, and previews the name and references before adding it. Only that collection’s name and skill metadata are shared; local IDs, other memberships, audit results, and command selections are excluded.
+
+Import works offline and creates an independent snapshot. Existing references keep the recipient’s metadata and memberships. A collection with the same name and references opens without another copy; a name used for different members gets an editable alternative. Nothing is installed, fetched from GitHub, or kept in sync. Install-name conflicts remain visible and must be resolved when preparing commands. A shared collection is limited to 512 KiB and must fit the recipient’s library limits.
+
 Generated commands use POSIX shell quoting and line continuations (for example zsh, bash, or Git Bash). They are not PowerShell/cmd syntax. No installation command is executed by the app or its verification suite.
 
 ## Audit your local setup

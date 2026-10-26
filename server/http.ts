@@ -7,6 +7,11 @@ import {
 } from 'node:http'
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import {
+  MAX_COLLECTION_BYTES,
+  parseSharedCollection,
+  prepareCollectionImport,
+} from '../shared/collection-sharing.js'
 import type { ResolvedSource } from '../shared/library.js'
 import {
   hasControlCharacters,
@@ -15,9 +20,9 @@ import {
   parseResolvedSource,
   REFERENCE_TOO_LONG_MESSAGE,
 } from '../shared/library-schema.js'
+import { ResolveError } from '../shared/resolver-error.js'
 import { auditSkills, parseAuditRequest } from './audit.js'
 import { HttpError, hasCode } from './errors.js'
-import { ResolveError } from './resolver-error.js'
 import type { LibraryStore } from './store.js'
 
 export type Resolver = (
@@ -292,6 +297,56 @@ export async function startServer(options: {
         json(response, 200, await options.store.read())
         return
       }
+      if (path === '/api/collections/import' && request.method === 'POST') {
+        const input = await readJson(request, MAX_COLLECTION_BYTES + 1024)
+        if (
+          typeof input !== 'object' ||
+          input === null ||
+          Array.isArray(input) ||
+          !('revision' in input) ||
+          !Number.isSafeInteger(input.revision) ||
+          !('collection' in input) ||
+          Object.keys(input).length !== 2
+        )
+          throw new HttpError(
+            400,
+            'We couldn’t read this collection import. Reload the app and try again.',
+          )
+        let shared: ReturnType<typeof parseSharedCollection>
+        try {
+          shared = parseSharedCollection(input.collection)
+        } catch (error) {
+          throw new HttpError(
+            400,
+            error instanceof Error
+              ? error.message
+              : 'Invalid shared collection.',
+          )
+        }
+        const current = await options.store.read()
+        if (input.revision !== current.revision)
+          throw new HttpError(
+            409,
+            'Library changed in another tab. Reload it before importing again.',
+          )
+        let prepared: ReturnType<typeof prepareCollectionImport>
+        try {
+          prepared = prepareCollectionImport(current, shared)
+        } catch (error) {
+          throw new HttpError(
+            400,
+            error instanceof Error
+              ? error.message
+              : 'This collection could not be imported.',
+          )
+        }
+        const library =
+          prepared.library === current
+            ? current
+            : await options.store.update(prepared.library)
+        json(response, 200, { library, collectionId: prepared.collection.id })
+        return
+      }
       if (path === '/api/library' && request.method === 'PUT') {
         json(
           response,
@@ -338,6 +393,7 @@ export async function startServer(options: {
       }
       if (
         path === '/api/library' ||
+        path === '/api/collections/import' ||
         path === '/api/resolve' ||
         path === '/api/audit'
       )

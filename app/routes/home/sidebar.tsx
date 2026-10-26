@@ -1,6 +1,7 @@
 import {
   Bookmark,
   ChevronDown,
+  Download,
   Folder,
   Inbox,
   Plus,
@@ -18,6 +19,7 @@ type Props = {
   view: View
   onView: (view: View) => void
   onCreateCollection: () => void
+  onImportCollection: (trigger: HTMLButtonElement) => void
   onRenameCollection: (id: string, name: string) => Promise<boolean>
   onDeleteCollection: (id: string) => Promise<boolean>
 }
@@ -28,6 +30,7 @@ export function Sidebar({
   view,
   onView,
   onCreateCollection,
+  onImportCollection,
   onRenameCollection,
   onDeleteCollection,
 }: Props) {
@@ -166,6 +169,7 @@ export function Sidebar({
                 <CollectionActions
                   collection={collection}
                   collections={collections}
+                  skills={skills}
                   deletedFocusRef={homeRef}
                   onRename={onRenameCollection}
                   onDelete={onDeleteCollection}
@@ -179,6 +183,14 @@ export function Sidebar({
             <br className="hidden md:block" /> you use together.
           </p>
         )}
+        <Button
+          variant="ghost"
+          size="small"
+          className="mt-3 w-full justify-start"
+          onClick={(event) => onImportCollection(event.currentTarget)}
+        >
+          <Download aria-hidden="true" /> Import collection…
+        </Button>
         <div className="mt-6 border-border border-t pt-4">
           <button
             type="button"

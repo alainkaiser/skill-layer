@@ -1,19 +1,19 @@
 import { parseDocument } from 'yaml'
 import type { ResolvedSource, SkillReference } from '../shared/library.js'
-import { ResolveError } from './resolver-error.js'
+import { ResolveError } from '../shared/resolver-error.js'
+import {
+  canonicalSource,
+  type GithubSource,
+  parseSourceInput,
+} from '../shared/source-input.js'
 import {
   encodePath,
   githubReader,
   isRecord,
   limits,
 } from './resolver-github.js'
-import {
-  canonicalSource,
-  type GithubSource,
-  parseSourceInput,
-} from './source-input.js'
 
-export { ResolveError } from './resolver-error.js'
+export { ResolveError } from '../shared/resolver-error.js'
 
 const skippedDirectories = new Set([
   'node_modules',

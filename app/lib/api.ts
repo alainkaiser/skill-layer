@@ -1,5 +1,6 @@
 import type { LibraryDocument, ResolvedSource } from '~/data/library'
 import { parseAuditReport } from '../../shared/audit'
+import type { SharedCollection } from '../../shared/collection-sharing'
 import { parseLibrary, parseResolvedSource } from '../../shared/library-schema'
 
 async function checkedResponse(response: Response) {
@@ -50,6 +51,38 @@ export async function resolveSource(
     }),
   )
   return parseResolvedSource(await response.json())
+}
+
+export async function importCollection(
+  collection: SharedCollection,
+  revision: number,
+) {
+  const response = await checkedResponse(
+    await fetch('/api/collections/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Skill-Layer': '1' },
+      body: JSON.stringify({ collection, revision }),
+    }),
+  )
+  const body: unknown = await response.json()
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    !('library' in body) ||
+    !('collectionId' in body)
+  )
+    throw new Error(
+      'The local server returned an invalid import response. Reload the app.',
+    )
+  const library = parseLibrary(body.library)
+  const result = library.collections.find(
+    (item) => item.id === body.collectionId,
+  )
+  if (!result)
+    throw new Error(
+      'The imported collection could not be found. Reload the app.',
+    )
+  return { library, result }
 }
 
 export async function scanLocalSkills(

@@ -98,6 +98,138 @@ async function api(
   })
 }
 
+test('collection import saves once, reuses references, and returns an existing snapshot unchanged', async (t) => {
+  let resolves = 0
+  const app = await fixture(t, async () => {
+    resolves++
+    throw new Error('Import must not resolve sources')
+  })
+  const original = await app.store.update({
+    ...blank,
+    collections: [{ id: 'old', name: 'Original' }],
+    skills: [
+      {
+        ...resolved.skills[0],
+        id: 'keep',
+        title: 'My title',
+        collections: ['old'],
+      },
+    ],
+  })
+  const collection = {
+    skillLayerCollection: 1,
+    name: 'Shared',
+    skills: [
+      resolved.skills[0],
+      {
+        ...resolved.skills[0],
+        name: 'new-skill',
+        source: 'other/repo/path#release%2Fv1',
+      },
+    ],
+  }
+  const response = await api(app.url, '/api/collections/import', 'POST', {
+    revision: original.revision,
+    collection,
+  })
+  assert.equal(response.status, 200)
+  const result = await response.json()
+  const saved = parseLibrary(result.library)
+  assert.equal(saved.revision, original.revision + 1)
+  assert.equal(saved.skills.length, 2)
+  assert.equal(saved.skills[0].id, 'keep')
+  assert.equal(saved.skills[0].title, 'My title')
+  assert.deepEqual(saved.skills[0].collections, ['old', result.collectionId])
+  assert.equal(saved.skills[1].source, collection.skills[1].source)
+  assert.deepEqual(await app.store.read(), saved)
+  const repeat = await api(app.url, '/api/collections/import', 'POST', {
+    revision: saved.revision,
+    collection,
+  })
+  assert.equal(repeat.status, 200)
+  assert.deepEqual(await repeat.json(), result)
+  assert.equal(resolves, 0)
+})
+
+test('collection import rejects unsafe payloads, name conflicts, stale revisions and unauthorized requests without writing', async (t) => {
+  const app = await fixture(t)
+  const original = await app.store.update({
+    ...blank,
+    collections: [{ id: 'same', name: 'Shared' }],
+  })
+  const collection = {
+    skillLayerCollection: 1,
+    name: 'Shared',
+    skills: resolved.skills,
+  }
+  for (const invalid of [
+    { revision: original.revision, collection },
+    {
+      revision: original.revision,
+      collection: {
+        ...collection,
+        name: 'New',
+        skills: [
+          ...resolved.skills,
+          { ...resolved.skills[0], source: 'owner/repo/github.com/other/repo' },
+        ],
+      },
+    },
+    {
+      revision: original.revision,
+      collection: {
+        ...collection,
+        name: 'New',
+        skills: [{ ...resolved.skills[0], source: '/tmp/local' }],
+      },
+    },
+    {
+      revision: original.revision,
+      collection: { ...collection, skillLayerCollection: 99 },
+    },
+  ])
+    assert.equal(
+      (await api(app.url, '/api/collections/import', 'POST', invalid)).status,
+      400,
+    )
+  assert.equal(
+    (
+      await api(app.url, '/api/collections/import', 'POST', {
+        revision: 0,
+        collection,
+      })
+    ).status,
+    409,
+  )
+  assert.equal(
+    (
+      await api(
+        app.url,
+        '/api/collections/import',
+        'POST',
+        { revision: original.revision, collection },
+        { Origin: 'https://example.com' },
+      )
+    ).status,
+    403,
+  )
+  assert.equal(
+    (
+      await fetch(`${app.url}/api/collections/import`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision: original.revision, collection }),
+      })
+    ).status,
+    403,
+  )
+  assert.equal(
+    (await api(app.url, '/api/collections/import', 'GET')).status,
+    405,
+  )
+  assert.deepEqual(await app.store.read(), original)
+})
+
 async function raw(
   url: string,
   path: string,

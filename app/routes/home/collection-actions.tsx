@@ -1,28 +1,33 @@
 import { Menu } from '@base-ui/react/menu'
-import { Ellipsis, Pencil, Trash2 } from 'lucide-react'
+import { Ellipsis, Pencil, Share2, Trash2 } from 'lucide-react'
 import { type RefObject, useRef, useState } from 'react'
 import { Button } from '~/components/ui/button'
 import { ConfirmDialog } from '~/components/ui/confirm-dialog'
-import type { Collection } from '~/data/library'
+import type { Collection, Skill } from '~/data/library'
 import { CollectionNameDialog } from './collection-name-dialog'
+import { ShareCollectionDialog } from './share-collection-dialog'
 
 export function CollectionActions({
   collection,
   collections,
+  skills,
   deletedFocusRef,
   onRename,
   onDelete,
 }: {
   collection: Collection
   collections: Collection[]
+  skills: Skill[]
   deletedFocusRef: RefObject<HTMLButtonElement | null>
   onRename: (id: string, name: string) => Promise<boolean>
   onDelete: (id: string) => Promise<boolean>
 }) {
-  const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null)
+  const [dialog, setDialog] = useState<'rename' | 'delete' | 'share' | null>(
+    null,
+  )
   const triggerRef = useRef<HTMLButtonElement>(null)
   const openingDialog = useRef(false)
-  function openDialog(kind: 'rename' | 'delete') {
+  function openDialog(kind: 'rename' | 'delete' | 'share') {
     openingDialog.current = true
     setDialog(kind)
   }
@@ -53,6 +58,13 @@ export function CollectionActions({
               className="min-w-40 rounded-lg bg-background p-1 shadow-lg outline-none ring-1 ring-foreground/10"
             >
               <Menu.Item
+                onClick={() => openDialog('share')}
+                className="flex min-h-9 pointer-coarse:min-h-12 cursor-pointer items-center gap-2 rounded px-2.5 text-sm outline-none data-highlighted:bg-muted"
+              >
+                <Share2 className="size-4" aria-hidden="true" /> Share
+                collection…
+              </Menu.Item>
+              <Menu.Item
                 onClick={() => openDialog('rename')}
                 className="flex min-h-9 pointer-coarse:min-h-12 cursor-pointer items-center gap-2 rounded px-2.5 text-sm outline-none data-highlighted:bg-muted"
               >
@@ -68,6 +80,14 @@ export function CollectionActions({
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
+      {dialog === 'share' && (
+        <ShareCollectionDialog
+          collection={collection}
+          skills={skills}
+          finalFocus={triggerRef}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog === 'rename' && (
         <CollectionNameDialog
           collection={collection}
