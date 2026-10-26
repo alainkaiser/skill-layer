@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict'
+import { execFile, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+
+const run = promisify(execFile)
+const root = fileURLToPath(new URL('../', import.meta.url))
+const scratch = await mkdtemp(join(tmpdir(), 'skill-layer-package-'))
+const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+const home = join(scratch, 'home')
+const data = join(scratch, 'data')
+const install = join(scratch, 'install')
+await mkdir(home)
+let child
+
+async function stop() {
+  if (!child || child.exitCode !== null) return
+  const exiting = once(child, 'exit')
+  child.kill('SIGTERM')
+  const timer = setTimeout(() => child.kill('SIGKILL'), 7000)
+  try {
+    await exiting
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function start() {
+  const bin = join(install, 'node_modules/skill-layer/dist/server/cli.js')
+  child = spawn(
+    process.execPath,
+    [bin, '--port', '0', '--data-dir', data, '--no-open'],
+    {
+      cwd: scratch,
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  )
+  return new Promise((resolve, reject) => {
+    let output = ''
+    const timer = setTimeout(
+      () => reject(new Error('Packaged launcher did not start.')),
+      15_000,
+    )
+    child.stdout.on('data', (chunk) => {
+      output += chunk
+      const url = /Skill Layer: (http:\/\/127\.0\.0\.1:\d+)/.exec(output)?.[1]
+      if (url) {
+        clearTimeout(timer)
+        resolve(url)
+      }
+    })
+    child.stderr.on('data', (chunk) => {
+      output += chunk
+    })
+    child.once('error', (error) => {
+      clearTimeout(timer)
+      reject(error)
+    })
+    child.once('exit', (code) => {
+      clearTimeout(timer)
+      reject(new Error(`Launcher exited (${code}): ${output}`))
+    })
+  })
+}
+
+async function api(url, path, method = 'GET', body) {
+  const response = await fetch(`${url}${path}`, {
+    method,
+    headers: { 'X-Skill-Layer': '1', 'Content-Type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    signal: AbortSignal.timeout(10_000),
+  })
+  assert.equal(response.status, 200, `${method} ${path}`)
+  return response.json()
+}
+
+try {
+  await run(npm, ['pack', '--pack-destination', scratch], {
+    cwd: root,
+    maxBuffer: 4_194_304,
+  })
+  const manifest = JSON.parse(
+    await readFile(join(root, 'package.json'), 'utf8'),
+  )
+  const archive = join(
+    scratch,
+    `${manifest.name.replace('@', '').replace('/', '-')}-${manifest.version}.tgz`,
+  )
+  await run(
+    npm,
+    [
+      'install',
+      '--prefix',
+      install,
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+      archive,
+    ],
+    { cwd: scratch, maxBuffer: 4_194_304 },
+  )
+  const help = await run(
+    npm,
+    ['exec', '--prefix', install, '--offline', '--', 'skill-layer', '--help'],
+    { cwd: scratch },
+  )
+  assert.match(help.stdout, /Usage: skill-layer/)
+  let url = await start()
+  const page = await fetch(url)
+  assert.equal(page.status, 200)
+  const html = await page.text()
+  assert.match(html, /<html/)
+  const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"?]+)"/g)].map(
+    (match) => match[1],
+  )
+  assert.ok(assets.length > 0, 'packaged client assets')
+  for (const asset of assets)
+    assert.equal((await fetch(`${url}${asset}`)).status, 200, asset)
+  assert.equal((await fetch(`${url}/api/library`)).status, 403)
+  const blank = await api(url, '/api/library')
+  assert.equal(blank.skills.length, 0)
+  const saved = await api(url, '/api/library', 'PUT', {
+    ...blank,
+    collections: [{ id: 'check', name: 'Package check' }],
+  })
+  assert.equal(saved.revision, 1)
+  const audit = await api(url, '/api/audit', 'POST', {})
+  assert.equal(audit.entries.length, 0)
+  assert.equal(audit.roots.length, 4)
+  assert.ok(audit.roots.every((entry) => entry.status === 'missing'))
+  await stop()
+  url = await start()
+  assert.deepEqual(await api(url, '/api/library'), saved)
+  process.stdout.write(
+    'Packaged npm bin, client assets, API protection, empty audit, save and restart passed.\n',
+  )
+} finally {
+  await stop()
+  await rm(scratch, { recursive: true, force: true })
+}

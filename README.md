@@ -34,14 +34,28 @@ For a whole collection, use Get collection commands in its header. This includes
 
 Generated commands use POSIX shell quoting and line continuations (for example zsh, bash, or Git Bash). They are not PowerShell/cmd syntax. No installation command is executed by the app or its verification suite.
 
+## Audit your local setup
+
+Open **Local audit** and choose **Run audit**. Add an absolute project folder path (or `~/...`) to include that project's skill directories. Scanning is explicit and read-only; it never imports, removes, updates, or installs skills. Results stay in the current view and are not saved to the library.
+
+The audit checks `.agents/skills`, `.claude/skills`, `.codex/skills`, and `.cursor/skills` under your home and the selected project. It distinguishes shared files reached through links, identical `SKILL.md` definitions in independent files, and same-name definitions with different contents. It also reports broken links, malformed metadata, unreadable locations, and incomplete scans. Shared links are normal and are not cleanup recommendations.
+
+For direct personal/project `.claude/skills` entries with the same folder name, the report explains Claude Code's documented precedence. Other name collisions are possibilities, not proof of an override. The audit does not inspect active sessions, tool settings, plugin caches, bundled or managed skills, custom roots, parent or nested project roots, or supporting resources. It is not a security audit. Review the full folders before removing a copy manually.
+
+Each scan is bounded to eight directory levels, 5,000 entries, 2,000 skill locations, 256 KiB per definition, 16 MiB total, and a 20-second processing budget. Hidden and dependency/build directories are skipped. Only regular `SKILL.md` files are read; folder symlinks are followed, file symlinks are reported as skipped. Source text stays on the server; the UI receives names, paths, and findings. Nothing is sent to an external service by an audit.
+
 ## Development and packaging
 
 After the initial build, `npm run dev` starts the local API and the React Router development server at `http://127.0.0.1:5173`. Both use the same library location by default. Set `SKILL_LAYER_DATA_DIR` to a temporary directory for experiments. Stop another Skill Layer server using that library first.
 
 `npm run check` runs Biome, route type generation, TypeScript, server/command tests, and the production UI build. `npm run fix` applies formatting and safe lint fixes.
 
+`npm run check:package` builds and installs a disposable tarball, checks the npm bin and UI assets, verifies API access protection, and tests saving and restarting with an isolated library and home directory. It requires registry access to install the package dependencies and removes its temporary files on completion.
+
 The app uses React, React Router SPA framework mode, Tailwind CSS, Base UI, and Lucide. Webdigi's navy and self-hosted Geist carry through the compact interface. A Node server owns local persistence and read-only source resolution.
 
 `npm pack` builds a local package containing the launcher and UI. It can be tried with `npx --package /absolute/path/skill-layer-0.1.0.tgz skill-layer`. This package has **not been published**; `npx skill-layer` is not a supported registry launch command yet.
+
+The packaged launcher and generated commands have been exercised on macOS. Linux execution, Windows execution, external Safari, and screen-reader behavior remain unverified. The initial command format targets zsh/bash; PowerShell and cmd support is not claimed. Registry publication awaits the package license decision; the package remains private in the meantime.
 
 See [product decisions](PRODUCT-NOTES.md) and [the interface brief](design/README.md).

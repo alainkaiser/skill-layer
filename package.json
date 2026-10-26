@@ -10,6 +10,7 @@
     "build": "npm run build:server && react-router build",
     "test": "npm run build:server && node --test dist/server/*.test.js dist/tests/*.test.js",
     "check": "biome check . && react-router typegen && tsc && npm test && react-router build",
+    "check:package": "node scripts/verify-package.mjs",
     "fix": "biome check --write .",
     "prepack": "npm run build"
   },
@@ -45,6 +46,10 @@
     "fsevents": false
   },
   "version": "0.1.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alainkaiser/skill-layer.git"
+  },
   "description": "A local library of skill references and collections, with commands for the skills CLI.",
   "bin": {
     "skill-layer": "dist/server/cli.js"
