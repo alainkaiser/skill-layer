@@ -1,0 +1,97 @@
+import { Menu } from '@base-ui/react/menu'
+import { Ellipsis, Pencil, Trash2 } from 'lucide-react'
+import { type RefObject, useRef, useState } from 'react'
+import { Button } from '~/components/ui/button'
+import { ConfirmDialog } from '~/components/ui/confirm-dialog'
+import type { Collection } from '~/data/library'
+import { CollectionNameDialog } from './collection-name-dialog'
+
+export function CollectionActions({
+  collection,
+  collections,
+  deletedFocusRef,
+  onRename,
+  onDelete,
+}: {
+  collection: Collection
+  collections: Collection[]
+  deletedFocusRef: RefObject<HTMLButtonElement | null>
+  onRename: (id: string, name: string) => Promise<boolean>
+  onDelete: (id: string) => Promise<boolean>
+}) {
+  const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const openingDialog = useRef(false)
+  function openDialog(kind: 'rename' | 'delete') {
+    openingDialog.current = true
+    setDialog(kind)
+  }
+  return (
+    <>
+      <Menu.Root
+        onOpenChange={(open) => {
+          if (open) openingDialog.current = false
+        }}
+      >
+        <Menu.Trigger
+          ref={triggerRef}
+          render={<Button variant="ghost" size="icon" />}
+          aria-label={`Actions for ${collection.name}`}
+          className="mx-1 pointer-coarse:mx-2 shrink-0"
+        >
+          <Ellipsis aria-hidden="true" />
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Positioner
+            side="bottom"
+            align="end"
+            sideOffset={4}
+            className="z-30"
+          >
+            <Menu.Popup
+              finalFocus={() => !openingDialog.current}
+              className="min-w-40 rounded-lg bg-background p-1 shadow-lg outline-none ring-1 ring-foreground/10"
+            >
+              <Menu.Item
+                onClick={() => openDialog('rename')}
+                className="flex min-h-9 pointer-coarse:min-h-12 cursor-pointer items-center gap-2 rounded px-2.5 text-sm outline-none data-highlighted:bg-muted"
+              >
+                <Pencil className="size-4" aria-hidden="true" /> Rename
+              </Menu.Item>
+              <Menu.Item
+                onClick={() => openDialog('delete')}
+                className="flex min-h-9 pointer-coarse:min-h-12 cursor-pointer items-center gap-2 rounded px-2.5 text-destructive text-sm outline-none data-highlighted:bg-destructive/10"
+              >
+                <Trash2 className="size-4" aria-hidden="true" /> Delete
+              </Menu.Item>
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
+      {dialog === 'rename' && (
+        <CollectionNameDialog
+          collection={collection}
+          collections={collections}
+          finalFocus={triggerRef}
+          onClose={() => setDialog(null)}
+          onSave={async (name) => {
+            const saved = await onRename(collection.id, name)
+            if (saved) setDialog(null)
+            return saved
+          }}
+        />
+      )}
+      {dialog === 'delete' && (
+        <ConfirmDialog
+          title={`Delete “${collection.name}”?`}
+          description="Only the collection will be deleted. Its skills will stay in your library and in any other collections. Your current selection will stay the same."
+          confirmLabel="Delete collection"
+          triggerRef={triggerRef}
+          removedFocusRef={deletedFocusRef}
+          onClose={() => setDialog(null)}
+          onConfirm={() => onDelete(collection.id)}
+        />
+      )}
+    </>
+  )
+}

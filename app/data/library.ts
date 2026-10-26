@@ -1,0 +1,11 @@
+export type {
+  Collection,
+  LibraryDocument,
+  ResolvedSource,
+  Skill,
+  SkillReference,
+} from '../../shared/library'
+
+export type View =
+  | { kind: 'all' | 'unsorted' }
+  | { kind: 'collection'; id: string }

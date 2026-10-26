@@ -1,0 +1,197 @@
+import { Check, Copy, Terminal, X } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Button } from '~/components/ui/button'
+import { Dialog, DialogContent } from '~/components/ui/dialog'
+import type { Skill } from '~/data/library'
+import { skillCommands, skillNameCollisions } from '~/lib/commands'
+
+export function CommandsDialog({
+  skills,
+  scope,
+  finalFocus,
+  onRemove,
+  onClose,
+}: {
+  skills: Skill[]
+  scope: { kind: 'selection' } | { kind: 'collection'; name: string }
+  finalFocus: () => HTMLElement | null
+  onRemove: (id: string) => void
+  onClose: () => void
+}) {
+  const [copied, setCopied] = useState('')
+  const [error, setError] = useState('')
+  const collisions = skillNameCollisions(skills)
+  const conflictingNames = new Map<string, string>()
+  for (const [name, items] of collisions)
+    for (const skill of items) conflictingNames.set(skill.id, name)
+  const commands = skillCommands(skills)
+  const text = commands.join('\n\n')
+  const listRef = useRef<HTMLUListElement>(null)
+  const selectionTitleRef = useRef<HTMLHeadingElement>(null)
+  const codeRef = useRef<HTMLTextAreaElement>(null)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(text)
+      setError('')
+    } catch {
+      setError(
+        'Clipboard access is unavailable. Select and copy the commands above.',
+      )
+      codeRef.current?.focus()
+      codeRef.current?.select()
+    }
+  }
+  return (
+    <Dialog
+      defaultOpen
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <DialogContent
+        title={
+          scope.kind === 'collection'
+            ? `Commands for ${scope.name}`
+            : 'Review & get commands'
+        }
+        description={
+          scope.kind === 'collection'
+            ? 'Your library selection stays unchanged. Run in your project’s terminal; the skills CLI handles installation and tool selection.'
+            : 'Includes selections outside this view. Run in your project’s terminal; the skills CLI handles installation and tool selection.'
+        }
+        finalFocus={finalFocus}
+        className="max-w-2xl"
+        footer={
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {error && (
+              <p role="alert" className="field-copy w-full text-destructive">
+                {error}
+              </p>
+            )}
+            <Button variant="primary" disabled={!text} onClick={copy}>
+              {copied === text && text ? (
+                <Check aria-hidden="true" />
+              ) : (
+                <Copy aria-hidden="true" />
+              )}
+              <span aria-live="polite">
+                {copied === text && text ? 'Copied' : 'Copy commands'}
+              </span>
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-5">
+          <section
+            aria-label={
+              scope.kind === 'collection'
+                ? 'Collection skills'
+                : 'Selected skills'
+            }
+          >
+            <h3
+              ref={selectionTitleRef}
+              tabIndex={-1}
+              className="field-copy mb-2 font-medium outline-none"
+            >
+              {scope.kind === 'selection' ? 'All ' : ''}
+              {skills.length} {scope.kind === 'selection' ? 'selected ' : ''}
+              {skills.length === 1 ? 'skill' : 'skills'}
+              {scope.kind === 'collection' ? ' from this collection' : ''}
+            </h3>
+            {collisions.length > 0 && (
+              <p
+                role="alert"
+                className="field-copy mb-2 rounded-md border border-destructive/25 bg-destructive/5 p-3 text-destructive"
+              >
+                These skills share an install name. Keep one from each conflict
+                before copying commands.
+              </p>
+            )}
+            <ul ref={listRef} className="divide-y divide-border">
+              {skills.map((skill, index) => (
+                <li
+                  key={skill.id}
+                  className="flex items-center justify-between gap-3 py-2.5"
+                >
+                  <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                    <p className="field-copy break-words font-medium">
+                      {skill.title}
+                    </p>
+                    <p className="break-all font-mono text-muted-foreground text-xs">
+                      {skill.source}
+                    </p>
+                    {conflictingNames.has(skill.id) && (
+                      <p className="field-copy w-full text-destructive">
+                        Conflicting install name:{' '}
+                        <code className="break-all font-mono">
+                          {conflictingNames.get(skill.id)}
+                        </code>
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Remove ${skill.title} (${skill.source}) from ${scope.kind === 'selection' ? 'selection' : 'these commands'}`}
+                    onClick={() => {
+                      const buttons =
+                        listRef.current?.querySelectorAll('button')
+                      const next = buttons?.[index + 1] ?? buttons?.[index - 1]
+                      if (next) next.focus()
+                      else selectionTitleRef.current?.focus()
+                      onRemove(skill.id)
+                    }}
+                  >
+                    <X aria-hidden="true" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            {!skills.length && (
+              <p className="field-copy text-muted-foreground">
+                {scope.kind === 'collection'
+                  ? 'No skills left in these commands. Close and reopen collection commands to start again.'
+                  : 'Your selection is empty. Add skills from the library.'}
+              </p>
+            )}
+          </section>
+
+          <section
+            aria-label="Install commands"
+            className="overflow-hidden rounded-lg border border-border bg-code"
+          >
+            <div className="flex items-center gap-2 border-border border-b px-3 py-2 text-muted-foreground text-xs">
+              <Terminal className="size-3.5" aria-hidden="true" />
+              {commands.length
+                ? `${commands.length} ${commands.length === 1 ? 'command' : 'commands'} · project installation`
+                : 'Project installation'}
+            </div>
+            {text ? (
+              <textarea
+                ref={codeRef}
+                aria-label="Install commands"
+                name="commands"
+                readOnly
+                spellCheck={false}
+                wrap="off"
+                rows={text.split('\n').length + 1}
+                value={text}
+                className="block min-h-20 w-full resize-none border-0 bg-transparent p-4 font-mono text-base leading-5 outline-hidden focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid focus-visible:-outline-offset-2 sm:text-[0.8125rem]"
+              />
+            ) : (
+              <p className="field-copy p-4 text-muted-foreground">
+                {collisions.length
+                  ? 'Resolve the conflicting skills above.'
+                  : scope.kind === 'collection'
+                    ? 'No skills left in these commands.'
+                    : 'Select skills to prepare commands.'}
+              </p>
+            )}
+          </section>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}

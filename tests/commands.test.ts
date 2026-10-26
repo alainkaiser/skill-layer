@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { test } from 'node:test'
+import { skillCommands, skillNameCollisions } from '../app/lib/commands.js'
+import type { Skill } from '../shared/library.js'
+
+function skill(name: string, source = 'owner/repo'): Skill {
+  return {
+    id: `${source}/${name}`,
+    name,
+    source,
+    title: name,
+    description: 'Test skill',
+    collections: [],
+  }
+}
+
+test('commands combine skills from a source and delegate tool selection to CLI', () => {
+  assert.deepEqual(
+    skillCommands([
+      skill('react'),
+      skill('design'),
+      skill('react'),
+      skill('terraform', 'owner/infra'),
+    ]),
+    [
+      'npx skills add owner/repo \\\n  --skill react design',
+      'npx skills add owner/infra \\\n  --skill terraform',
+    ],
+  )
+  assert.deepEqual(skillCommands([]), [])
+})
+
+test('selected skills with colliding install directories cannot produce commands', () => {
+  const selected = [skill('My Skill'), skill('my-skill', 'other/repo')]
+  assert.equal(skillNameCollisions(selected).length, 1)
+  assert.deepEqual(skillCommands(selected), [])
+  assert.equal(skillCommands([selected[0]]).length, 1)
+  assert.equal(skillNameCollisions([skill('same'), skill('same')]).length, 0)
+})
+
+test('shell metacharacters remain literal arguments in generated POSIX commands', () => {
+  const name = "design's $(printf BAD); `printf BAD`"
+  const source = 'https://github.com/owner/repo/tree/release%2Fv1/skills/design'
+  const command = skillCommands([skill(name, source)])[0]
+  const output = execFileSync(
+    '/bin/sh',
+    ['-c', `npx() { printf '%s\\n' "$@"; }; ${command}`],
+    { encoding: 'utf8' },
+  )
+  assert.equal(output, `skills\nadd\n${source}\n--skill\n${name}\n`)
+})

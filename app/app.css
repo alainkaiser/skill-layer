@@ -1,0 +1,78 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+@theme {
+  --font-sans: "Geist Variable", sans-serif;
+  --font-mono:
+    "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-background: #ffffff;
+  --color-foreground: #141b24;
+  --color-canvas: #f7f6f1;
+  --color-muted: #efede6;
+  --color-muted-foreground: #666c74;
+  --color-border: color-mix(in srgb, #141b24 12%, #f7f6f1);
+  --color-control-border: #7e858e;
+  --color-primary: #163a5f;
+  --color-primary-hover: color-mix(in srgb, #163a5f 90%, white);
+  --color-primary-foreground: #ffffff;
+  --color-accent: color-mix(in srgb, #3b7396 10%, white);
+  --color-accent-foreground: #163a5f;
+  --color-ring: #3b7396;
+  --color-destructive: #b53b32;
+  --color-code: #f7f6f1;
+}
+
+@layer base {
+  body {
+    @apply m-0 bg-canvas font-sans text-base text-foreground antialiased sm:text-sm;
+    font-optical-sizing: auto;
+  }
+
+  button:not(:disabled),
+  [role="checkbox"]:not([data-disabled]) {
+    cursor: pointer;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  ::selection {
+    @apply bg-accent text-accent-foreground;
+  }
+}
+
+@utility touch-target {
+  position: relative;
+  @media (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 48px);
+      height: max(100%, 48px);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
+@utility focus-ring {
+  @apply outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring;
+  &:is(input, textarea):focus-visible {
+    outline-offset: -1px;
+  }
+}
+
+@utility field-copy {
+  @apply text-base leading-6 sm:text-sm sm:leading-5;
+}
+
+@utility library-container {
+  @apply w-full max-w-6xl px-5 sm:px-8 lg:px-10;
+}
