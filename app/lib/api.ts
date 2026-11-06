@@ -1,37 +1,34 @@
 import type { LibraryDocument, ResolvedSource } from '~/data/library'
-import { parseAuditReport } from '../../shared/audit'
+import { parseAuditReport, parseCompareResult } from '../../shared/audit'
 import type { SharedCollection } from '../../shared/collection-sharing'
 import { parseLibrary, parseResolvedSource } from '../../shared/library-schema'
 
 async function checkedResponse(response: Response) {
   if (response.ok) return response
-  const body: unknown = await response.json()
+  if (response.status === 401)
+    window.dispatchEvent(new Event('skill-layer-auth-lost'))
+  const body: unknown = await response.json().catch(() => null)
   const message =
     body &&
     typeof body === 'object' &&
     'error' in body &&
     typeof body.error === 'string'
       ? body.error
-      : `The local server returned an error (${response.status}).`
+      : `The server returned an error (${response.status}).`
   throw new Error(message)
-}
-
-export async function loadLibrary(
-  signal?: AbortSignal,
-): Promise<LibraryDocument> {
-  const response = await checkedResponse(
-    await fetch('/api/library', { signal, headers: { 'X-Skill-Layer': '1' } }),
-  )
-  return parseLibrary(await response.json())
 }
 
 export async function saveLibrary(
   library: LibraryDocument,
+  account: string,
 ): Promise<LibraryDocument> {
   const response = await checkedResponse(
     await fetch('/api/library', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-Skill-Layer': '1' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Skill-Layer-Account': account,
+      },
       body: JSON.stringify(library),
     }),
   )
@@ -41,11 +38,15 @@ export async function saveLibrary(
 export async function resolveSource(
   reference: string,
   signal: AbortSignal,
+  account: string,
 ): Promise<ResolvedSource> {
   const response = await checkedResponse(
     await fetch('/api/resolve', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Skill-Layer': '1' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Skill-Layer-Account': account,
+      },
       body: JSON.stringify({ reference }),
       signal,
     }),
@@ -56,11 +57,15 @@ export async function resolveSource(
 export async function importCollection(
   collection: SharedCollection,
   revision: number,
+  account: string,
 ) {
   const response = await checkedResponse(
-    await fetch('/api/collections/import', {
+    await fetch('/api/import', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Skill-Layer': '1' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Skill-Layer-Account': account,
+      },
       body: JSON.stringify({ collection, revision }),
     }),
   )
@@ -72,7 +77,7 @@ export async function importCollection(
     !('collectionId' in body)
   )
     throw new Error(
-      'The local server returned an invalid import response. Reload the app.',
+      'The server returned an invalid import response. Reload the app.',
     )
   const library = parseLibrary(body.library)
   const result = library.collections.find(
@@ -98,4 +103,37 @@ export async function scanLocalSkills(
     }),
   )
   return parseAuditReport(await response.json())
+}
+
+export async function compareSkillCopies(
+  reportId: string,
+  entryIds: string[],
+  signal: AbortSignal,
+) {
+  const response = await checkedResponse(
+    await fetch('/api/audit/compare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Skill-Layer': '1' },
+      body: JSON.stringify({ reportId, entryIds }),
+      signal,
+    }),
+  )
+  return parseCompareResult(await response.json())
+}
+
+export async function exportLibrary(account: string): Promise<Blob> {
+  const response = await checkedResponse(
+    await fetch(`/api/export?account=${encodeURIComponent(account)}`, {
+      cache: 'no-store',
+    }),
+  )
+  return response.blob()
+}
+
+export async function verifyAccount(account: string) {
+  await checkedResponse(
+    await fetch(`/api/session?account=${encodeURIComponent(account)}`, {
+      cache: 'no-store',
+    }),
+  )
 }

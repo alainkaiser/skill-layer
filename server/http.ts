@@ -7,28 +7,11 @@ import {
 } from 'node:http'
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import {
-  MAX_COLLECTION_BYTES,
-  parseSharedCollection,
-  prepareCollectionImport,
-} from '../shared/collection-sharing.js'
-import type { ResolvedSource } from '../shared/library.js'
-import {
-  hasControlCharacters,
-  MAX_LIBRARY_BYTES,
-  MAX_REFERENCE_LENGTH,
-  parseResolvedSource,
-  REFERENCE_TOO_LONG_MESSAGE,
-} from '../shared/library-schema.js'
-import { ResolveError } from '../shared/resolver-error.js'
+import type { AuditReport } from '../shared/audit.js'
+import { hasControlCharacters } from '../shared/library-schema.js'
 import { auditSkills, parseAuditRequest } from './audit.js'
+import { compareCopies } from './compare.js'
 import { HttpError, hasCode } from './errors.js'
-import type { LibraryStore } from './store.js'
-
-export type Resolver = (
-  reference: string,
-  options?: { signal?: AbortSignal },
-) => Promise<ResolvedSource>
 
 const mimeTypes: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -150,29 +133,49 @@ async function readJson(
   }
 }
 
-function parseReference(value: unknown): string {
+function parseCompareRequest(
+  value: unknown,
+  reports: Map<string, AuditReport>,
+) {
   if (
+    !value ||
     typeof value !== 'object' ||
-    value === null ||
     Array.isArray(value) ||
-    Object.keys(value).length !== 1 ||
-    !('reference' in value) ||
-    typeof value.reference !== 'string'
+    Object.keys(value).length !== 2 ||
+    !('reportId' in value) ||
+    !('entryIds' in value) ||
+    typeof value.reportId !== 'string' ||
+    !Array.isArray(value.entryIds) ||
+    value.entryIds.length < 2 ||
+    value.entryIds.length > 16 ||
+    value.entryIds.some((id) => typeof id !== 'string' || id.length > 16) ||
+    new Set(value.entryIds).size !== value.entryIds.length
   )
+    throw new HttpError(400, 'Choose between 2 and 16 copies to compare.')
+  const report = reports.get(value.reportId)
+  if (!report)
+    throw new HttpError(
+      409,
+      'This audit is no longer available. Run the audit again, then compare.',
+    )
+  const ids: string[] = value.entryIds
+  const finding = report.findings.find((item) =>
+    ids.every((id) => item.entryIds.includes(id)),
+  )
+  if (!finding)
     throw new HttpError(
       400,
-      'We couldn’t read this preview request. Reload the app and try again.',
+      'Only copies from one audit finding can be compared.',
     )
-  if (!value.reference.trim())
-    throw new HttpError(400, 'Paste a skill link or install command.')
-  if (value.reference.length > MAX_REFERENCE_LENGTH)
-    throw new HttpError(400, REFERENCE_TOO_LONG_MESSAGE)
-  if (hasControlCharacters(value.reference, true))
-    throw new HttpError(
-      400,
-      'The pasted text contains unsupported characters. Copy the link or command again.',
-    )
-  return value.reference.trim()
+  return {
+    reportId: report.id,
+    name: finding.name,
+    entries: ids.map((id) => {
+      const entry = report.entries.find((item) => item.id === id)
+      if (!entry) throw new HttpError(400, 'Unknown audit copy.')
+      return entry
+    }),
+  }
 }
 
 function inside(root: string, candidate: string): boolean {
@@ -198,11 +201,10 @@ async function staticFile(
 }
 
 export async function startServer(options: {
-  store: LibraryStore
-  resolveSkills: Resolver
   staticDir: string
   port?: number
   audit?: typeof auditSkills
+  compare?: typeof compareCopies
 }): Promise<{ url: string; close: () => Promise<void> }> {
   const root = await realpath(options.staticDir)
   const index = await staticFile(root, '/index.html')
@@ -211,7 +213,13 @@ export async function startServer(options: {
   let origin = ''
   let closing: Promise<void> | undefined
   const resolutions = new Set<AbortController>()
-  let auditing = false
+  let active: {
+    kind: 'audit' | 'compare'
+    controller: AbortController
+    done: Promise<void>
+  } | null = null
+  // Recent reports stay in memory so comparisons reference server-side entries, never client paths.
+  const reports = new Map<string, AuditReport>()
   const server = createServer(
     {
       maxHeaderSize: 16_384,
@@ -235,7 +243,7 @@ export async function startServer(options: {
           error:
             error instanceof HttpError
               ? error.message
-              : 'Local library operation failed. Check the terminal for details.',
+              : 'Local audit operation failed. Check the terminal for details.',
         })
         if (!(error instanceof HttpError))
           process.stderr.write(
@@ -254,26 +262,60 @@ export async function startServer(options: {
           403,
           'API requests require the X-Skill-Layer: 1 header.',
         )
-      if (path === '/api/audit' && request.method === 'POST') {
-        const input = parseAuditRequest(await readJson(request, 16_384))
-        if (auditing)
+      if (
+        (path === '/api/audit' || path === '/api/audit/compare') &&
+        request.method === 'POST'
+      ) {
+        const body = await readJson(request, 16_384)
+        const compareInput =
+          path === '/api/audit/compare'
+            ? parseCompareRequest(body, reports)
+            : null
+        const input = compareInput ? null : parseAuditRequest(body)
+        // A new audit replaces a running comparison, whose results would
+        // belong to the report being replaced; otherwise one job runs at a time.
+        if (active?.kind === 'compare' && !compareInput) {
+          active.controller.abort()
+          await active.done
+        }
+        if (active)
           throw new HttpError(
             409,
-            'A local audit is already running. Try again when it finishes.',
+            'A local audit or comparison is already running. Try again when it finishes.',
           )
-        auditing = true
         const controller = new AbortController()
+        let finished = () => {}
+        active = {
+          kind: compareInput ? 'compare' : 'audit',
+          controller,
+          done: new Promise((resolve) => {
+            finished = resolve
+          }),
+        }
         resolutions.add(controller)
         const disconnected = () => controller.abort()
         response.once('close', disconnected)
         try {
-          json(
-            response,
-            200,
-            await (options.audit ?? auditSkills)(input, {
-              signal: controller.signal,
-            }),
-          )
+          if (compareInput) {
+            json(
+              response,
+              200,
+              await (options.compare ?? compareCopies)(
+                compareInput.name,
+                compareInput.reportId,
+                compareInput.entries,
+                { signal: controller.signal },
+              ),
+            )
+            return
+          }
+          const report = await (options.audit ?? auditSkills)(input ?? {}, {
+            signal: controller.signal,
+          })
+          reports.set(report.id, report)
+          for (const id of reports.keys())
+            if (reports.size > 4) reports.delete(id)
+          json(response, 200, report)
         } catch (error) {
           if (error instanceof HttpError) throw error
           if (
@@ -283,120 +325,20 @@ export async function startServer(options: {
           )
             throw new HttpError(
               504,
-              'The audit was interrupted. Run it again when the local app is available.',
+              compareInput
+                ? 'The comparison was interrupted. Try again when the local app is available.'
+                : 'The audit was interrupted. Run it again when the local app is available.',
             )
           throw error
         } finally {
-          auditing = false
+          active = null
+          finished()
           resolutions.delete(controller)
           response.off('close', disconnected)
         }
         return
       }
-      if (path === '/api/library' && request.method === 'GET') {
-        json(response, 200, await options.store.read())
-        return
-      }
-      if (path === '/api/collections/import' && request.method === 'POST') {
-        const input = await readJson(request, MAX_COLLECTION_BYTES + 1024)
-        if (
-          typeof input !== 'object' ||
-          input === null ||
-          Array.isArray(input) ||
-          !('revision' in input) ||
-          !Number.isSafeInteger(input.revision) ||
-          !('collection' in input) ||
-          Object.keys(input).length !== 2
-        )
-          throw new HttpError(
-            400,
-            'We couldn’t read this collection import. Reload the app and try again.',
-          )
-        let shared: ReturnType<typeof parseSharedCollection>
-        try {
-          shared = parseSharedCollection(input.collection)
-        } catch (error) {
-          throw new HttpError(
-            400,
-            error instanceof Error
-              ? error.message
-              : 'Invalid shared collection.',
-          )
-        }
-        const current = await options.store.read()
-        if (input.revision !== current.revision)
-          throw new HttpError(
-            409,
-            'Library changed in another tab. Reload it before importing again.',
-          )
-        let prepared: ReturnType<typeof prepareCollectionImport>
-        try {
-          prepared = prepareCollectionImport(current, shared)
-        } catch (error) {
-          throw new HttpError(
-            400,
-            error instanceof Error
-              ? error.message
-              : 'This collection could not be imported.',
-          )
-        }
-        const library =
-          prepared.library === current
-            ? current
-            : await options.store.update(prepared.library)
-        json(response, 200, { library, collectionId: prepared.collection.id })
-        return
-      }
-      if (path === '/api/library' && request.method === 'PUT') {
-        json(
-          response,
-          200,
-          await options.store.update(
-            await readJson(request, MAX_LIBRARY_BYTES),
-          ),
-        )
-        return
-      }
-      if (path === '/api/resolve' && request.method === 'POST') {
-        const reference = parseReference(await readJson(request, 16_384))
-        const controller = new AbortController()
-        const timer = setTimeout(
-          () => controller.abort(new Error('Source resolution timed out.')),
-          30_000,
-        )
-        timer.unref()
-        resolutions.add(controller)
-        const disconnected = () =>
-          controller.abort(new Error('Client disconnected.'))
-        response.once('close', disconnected)
-        try {
-          const result = await options.resolveSkills(reference, {
-            signal: controller.signal,
-          })
-          json(response, 200, parseResolvedSource(result))
-        } catch (error) {
-          if (error instanceof HttpError) throw error
-          if (error instanceof ResolveError)
-            throw new HttpError(error.status, error.message)
-          throw new HttpError(
-            controller.signal.aborted ? 504 : 422,
-            error instanceof Error
-              ? error.message
-              : 'Could not resolve this source.',
-          )
-        } finally {
-          clearTimeout(timer)
-          resolutions.delete(controller)
-          response.off('close', disconnected)
-        }
-        return
-      }
-      if (
-        path === '/api/library' ||
-        path === '/api/collections/import' ||
-        path === '/api/resolve' ||
-        path === '/api/audit'
-      )
+      if (path === '/api/audit' || path === '/api/audit/compare')
         throw new HttpError(405, 'Method not allowed.')
       throw new HttpError(404, 'API route not found.')
     }
@@ -454,7 +396,6 @@ export async function startServer(options: {
         } finally {
           clearTimeout(timeout)
         }
-        await options.store.close()
       })()
       return closing
     },

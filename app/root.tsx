@@ -8,7 +8,10 @@ import {
 } from 'react-router'
 import { Toaster } from 'sonner'
 import type { Route } from './+types/root'
+import { authMiddleware } from './services/auth.server'
 import './app.css'
+
+export const middleware = [authMiddleware]
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
@@ -17,6 +20,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="theme-color" content="#f7f6f1" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <Meta />
         <Links />
       </head>
@@ -65,7 +69,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
           ? 'This address does not exist.'
           : error instanceof Error
             ? error.message
-            : 'The local server could not open your library. Your saved data has not been reset.'}
+            : 'The server could not open your library. Your saved data has not been reset.'}
       </p>
       <a
         href="/"

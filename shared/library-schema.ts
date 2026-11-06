@@ -38,6 +38,7 @@ function text(
 ): string {
   if (
     typeof value !== 'string' ||
+    !value.isWellFormed() ||
     value.length > max ||
     (!empty && !value.trim()) ||
     hasControlCharacters(value, true)

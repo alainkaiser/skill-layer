@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,7 +13,6 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const scratch = await mkdtemp(join(tmpdir(), 'skill-layer-package-'))
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 const home = join(scratch, 'home')
-const data = join(scratch, 'data')
 const install = join(scratch, 'install')
 await mkdir(home)
 let child
@@ -31,15 +31,11 @@ async function stop() {
 
 async function start() {
   const bin = join(install, 'node_modules/skill-layer/dist/server/cli.js')
-  child = spawn(
-    process.execPath,
-    [bin, '--port', '0', '--data-dir', data, '--no-open'],
-    {
-      cwd: scratch,
-      env: { ...process.env, HOME: home, USERPROFILE: home },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    },
-  )
+  child = spawn(process.execPath, [bin, '--port', '0', '--no-open'], {
+    cwd: scratch,
+    env: { ...process.env, HOME: home, USERPROFILE: home },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
   return new Promise((resolve, reject) => {
     let output = ''
     const timer = setTimeout(
@@ -114,25 +110,16 @@ try {
   const installedManifest = JSON.parse(
     await readFile(join(installedPackage, 'package.json'), 'utf8'),
   )
-  assert.deepEqual(Object.keys(installedManifest.dependencies), [
-    'isbot',
-    'yaml',
-  ])
+  assert.ok(installedManifest.dependencies.yaml)
   const notices = await readFile(
-    join(installedPackage, 'build/client/THIRD-PARTY-NOTICES.md'),
+    join(installedPackage, 'build/audit/THIRD-PARTY-NOTICES.md'),
     'utf8',
   )
-  for (const name of [
-    'react',
-    'react-router',
-    '@base-ui/react',
-    'lucide-react',
-    'scheduler',
-  ])
+  for (const name of ['react', '@base-ui/react', 'lucide-react', 'scheduler'])
     assert.ok(notices.includes(name), `notice for ${name}`)
   assert.ok(notices.includes('Cole Bemis'), 'Feather-derived icon notice')
   const fontNotices = await readFile(
-    join(installedPackage, 'build/client/FONT-LICENSES.txt'),
+    join(installedPackage, 'build/audit/FONT-LICENSES.txt'),
     'utf8',
   )
   for (const name of [
@@ -141,7 +128,7 @@ try {
     'SIL OPEN FONT LICENSE',
   ])
     assert.ok(fontNotices.includes(name), `font notice for ${name}`)
-  let url = await start()
+  const url = await start()
   const page = await fetch(url)
   assert.equal(page.status, 200)
   const html = await page.text()
@@ -152,23 +139,62 @@ try {
   assert.ok(assets.length > 0, 'packaged client assets')
   for (const asset of assets)
     assert.equal((await fetch(`${url}${asset}`)).status, 200, asset)
-  assert.equal((await fetch(`${url}/api/library`)).status, 403)
-  const blank = await api(url, '/api/library')
-  assert.equal(blank.skills.length, 0)
-  const saved = await api(url, '/api/library', 'PUT', {
-    ...blank,
-    collections: [{ id: 'check', name: 'Package check' }],
+  assert.equal((await fetch(`${url}/api/audit`)).status, 403)
+  assert.equal(
+    (await fetch(`${url}/api/audit`, { headers: { 'X-Skill-Layer': '1' } }))
+      .status,
+    405,
+  )
+  const rebound = await new Promise((resolve, reject) => {
+    const req = request(
+      url,
+      { headers: { Host: 'attacker.example' } },
+      (response) => {
+        response.resume()
+        resolve(response.statusCode)
+      },
+    )
+    req.on('error', reject)
+    req.end()
   })
-  assert.equal(saved.revision, 1)
+  assert.equal(rebound, 403)
+  for (const root of ['.agents/skills/tool', '.claude/skills/tool']) {
+    await mkdir(join(home, root), { recursive: true })
+    await writeFile(
+      join(home, root, 'SKILL.md'),
+      '---\nname: tool\ndescription: Test\n---\nSame\n',
+    )
+  }
   const audit = await api(url, '/api/audit', 'POST', {})
-  assert.equal(audit.entries.length, 0)
-  assert.equal(audit.roots.length, 4)
-  assert.ok(audit.roots.every((entry) => entry.status === 'missing'))
+  const finding = audit.findings.find((item) => item.kind === 'matching')
+  assert.ok(finding, 'matching local audit fixture')
+  const comparison = await api(url, '/api/audit/compare', 'POST', {
+    reportId: audit.id,
+    entryIds: finding.entryIds,
+  })
+  assert.ok(Array.isArray(comparison.differences))
+  assert.equal(
+    (await fetch(`${url}/api/library`, { headers: { 'X-Skill-Layer': '1' } }))
+      .status,
+    404,
+  )
+  assert.equal(
+    (
+      await fetch(`${url}/api/audit`, {
+        method: 'POST',
+        headers: {
+          'X-Skill-Layer': '1',
+          Origin: 'https://example.com',
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+      })
+    ).status,
+    403,
+  )
   await stop()
-  url = await start()
-  assert.deepEqual(await api(url, '/api/library'), saved)
   process.stdout.write(
-    'Packaged npm bin, runtime dependencies, third-party notices, client assets, API protection, empty audit, save and restart passed.\n',
+    'Packaged npm bin, notices, client assets, loopback protection, audit and comparison passed.\n',
   )
 } finally {
   await stop()

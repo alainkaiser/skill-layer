@@ -1,9 +1,16 @@
-import { createHash } from 'node:crypto'
-import { constants } from 'node:fs'
-import { lstat, open, opendir, realpath, stat } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import type { Dir } from 'node:fs'
+import { lstat, opendir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-import { parseDocument } from 'yaml'
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from 'node:path'
 import type {
   AuditEntry,
   AuditFinding,
@@ -13,14 +20,35 @@ import type {
 } from '../shared/audit.js'
 import { hasControlCharacters } from '../shared/library-schema.js'
 import { HttpError, hasCode } from './errors.js'
+import { FileChangedError, inspectFile, readInspected } from './files.js'
+import {
+  type HarnessSettings,
+  interpretSkill,
+  readHarnessSettings,
+} from './harnesses.js'
+import {
+  linkedPaths,
+  openaiPolicy,
+  parseYaml,
+  readMetadata,
+} from './skill-metadata.js'
 
 const limits = {
   entries: 5000,
   skills: 2000,
   depth: 8,
   fileBytes: 262_144,
+  sideFileBytes: 65_536,
   totalBytes: 16_777_216,
+  nestedEntries: 20_000,
+  nestedDepth: 6,
+  nestedRoots: 50,
+  parents: 32,
+  missingLinks: 10,
+  checks: 4000,
 }
+/** Directory entries one root may read before the next root takes a turn. */
+const quantum = 32
 const ignored = new Set([
   'node_modules',
   'vendor',
@@ -29,9 +57,42 @@ const ignored = new Set([
   '__pycache__',
 ])
 const locations = ['agents', 'claude', 'codex', 'cursor'] as const
-type ReadSkill = Omit<AuditEntry, 'contentGroup'> & {
+
+export type SystemRoot = Pick<AuditRoot, 'path' | 'location' | 'label'>
+
+export function defaultSystemRoots(platform = process.platform): SystemRoot[] {
+  const claude =
+    platform === 'darwin'
+      ? '/Library/Application Support/ClaudeCode'
+      : platform === 'win32'
+        ? 'C:\\Program Files\\ClaudeCode'
+        : '/etc/claude-code'
+  return [
+    {
+      path: join(claude, '.claude', 'skills'),
+      location: 'claude',
+      label: 'Claude Code managed',
+    },
+    ...(platform === 'win32'
+      ? []
+      : [
+          {
+            path: '/etc/codex/skills',
+            location: 'codex' as const,
+            label: 'Codex admin',
+          },
+        ]),
+  ]
+}
+
+type ReadSkill = Omit<AuditEntry, 'contentGroup' | 'id' | 'visibility'> & {
   identity: string
   digest: string
+  depth: number
+  area: string
+  flags: ReturnType<typeof readMetadata>['flags']
+  codexManualOnly: boolean
+  checks: { kind: AuditIssue['kind']; message: string }[]
 }
 
 export function parseAuditRequest(value: unknown): { projectPath?: string } {
@@ -58,70 +119,6 @@ export function parseAuditRequest(value: unknown): { projectPath?: string } {
   return { projectPath: path }
 }
 
-function metadata(
-  content: string,
-  fallback: string,
-): { name: string; problem: string | null } {
-  const header = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(
-    content,
-  )?.[1]
-  if (header === undefined)
-    return {
-      name: fallback,
-      problem:
-        'No YAML frontmatter. Some tools fall back to the folder name; others may skip this skill.',
-    }
-  if (Buffer.byteLength(header) > 32_768)
-    return {
-      name: fallback,
-      problem: 'Frontmatter exceeds the 32 KiB audit limit.',
-    }
-  let value: unknown
-  try {
-    const document = parseDocument(header, { strict: true, uniqueKeys: true })
-    if (document.errors.length || document.warnings.length)
-      throw new Error('Invalid YAML')
-    value = document.toJS({ maxAliasCount: 50 })
-  } catch {
-    return {
-      name: fallback,
-      problem:
-        'Malformed or unsupported YAML frontmatter. Check the file before relying on discovery.',
-    }
-  }
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    return { name: fallback, problem: 'Frontmatter must be a YAML mapping.' }
-  if (
-    !('name' in value) ||
-    typeof value.name !== 'string' ||
-    !value.name.trim() ||
-    value.name.length > 256 ||
-    hasControlCharacters(value.name)
-  )
-    return {
-      name: fallback,
-      problem:
-        'Missing or invalid name. The folder name is used for this comparison; support varies by tool.',
-    }
-  const name = value.name.trim()
-  if (
-    !('description' in value) ||
-    typeof value.description !== 'string' ||
-    !value.description.trim()
-  )
-    return {
-      name,
-      problem:
-        'Missing description. Some tools may not discover or automatically select this skill.',
-    }
-  if (name !== fallback)
-    return {
-      name,
-      problem: `Declared name "${name}" differs from folder "${fallback}". The Agent Skills format expects them to match; naming and discovery can vary between tools.`,
-    }
-  return { name, problem: null }
-}
-
 function groupBy<T>(items: T[], key: (item: T) => string) {
   const groups = new Map<string, T[]>()
   for (const item of items) {
@@ -133,7 +130,25 @@ function groupBy<T>(items: T[], key: (item: T) => string) {
   return [...groups.values()]
 }
 
-function findingsFor(skills: ReadSkill[], roots: AuditRoot[]): AuditFinding[] {
+function inside(parent: string, child: string) {
+  const path = relative(parent, child)
+  return (
+    !!path && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path)
+  )
+}
+
+// Claude Code documents enterprise over personal over project for one folder name.
+const claudeTier: Partial<Record<AuditRoot['scope'], number>> = {
+  system: 0,
+  user: 1,
+  project: 2,
+  parent: 2,
+}
+
+function findingsFor(
+  skills: (ReadSkill & { id: string })[],
+  roots: AuditRoot[],
+): AuditFinding[] {
   const findings: AuditFinding[] = []
   for (const group of groupBy(skills, (entry) => entry.identity)) {
     if (group.length > 1)
@@ -154,42 +169,73 @@ function findingsFor(skills: ReadSkill[], roots: AuditRoot[]): AuditFinding[] {
       entryIds: group.map((entry) => entry.id),
     })
   }
-  const claudeRoots = new Map(
-    roots
-      .filter((root) => root.location === 'claude')
-      .map((root) => [root.id, root]),
-  )
-  for (const group of groupBy(
-    skills.filter(
-      (entry) =>
-        claudeRoots.get(entry.rootId)?.path === dirname(dirname(entry.path)),
-    ),
-    (entry) => entry.directoryName,
+  const rootById = new Map(roots.map((root) => [root.id, root]))
+  const direct = skills.filter((entry) => {
+    const root = rootById.get(entry.rootId)
+    return (
+      root?.location === 'claude' &&
+      claudeTier[root.scope] !== undefined &&
+      entry.depth === 1 &&
+      entry.directoryName.toLowerCase() !== 'synced'
+    )
+  })
+  for (const group of groupBy(direct, (entry) =>
+    entry.directoryName.toLowerCase(),
   )) {
-    const personal = group.filter(
-      (entry) => claudeRoots.get(entry.rootId)?.scope === 'user',
-    )
-    const project = group.filter(
-      (entry) => claudeRoots.get(entry.rootId)?.scope === 'project',
-    )
+    const tier = (entry: ReadSkill) =>
+      claudeTier[rootById.get(entry.rootId)?.scope ?? 'nested'] ?? 3
+    const ordered = [...group].sort((a, b) => tier(a) - tier(b))
     if (
-      personal.some((first) =>
-        project.some((second) => first.identity !== second.identity),
+      ordered.some((first) =>
+        ordered.some(
+          (second) =>
+            tier(first) < tier(second) && first.identity !== second.identity,
+        ),
       )
     )
       findings.push({
         kind: 'claude-precedence',
         name: group[0].directoryName,
-        entryIds: [...personal, ...project].map((entry) => entry.id),
+        entryIds: ordered.map((entry) => entry.id),
       })
   }
   return findings
 }
 
+async function repositoryRoot(project: string, home: string) {
+  let directory = project
+  for (let index = 0; index <= limits.parents; index++) {
+    if (directory === home) return null
+    try {
+      await lstat(join(directory, '.git'))
+      return directory
+    } catch (error) {
+      if (!hasCode(error, 'ENOENT') && !hasCode(error, 'ENOTDIR')) return null
+    }
+    const parent = dirname(directory)
+    if (parent === directory) return null
+    directory = parent
+  }
+  return null
+}
+
+type Task = { directory: string; ancestors: Set<string>; depth: number }
+type RootScan = {
+  root: AuditRoot
+  area: string
+  queue: Task[]
+  listing: { dir: Dir; task: Task; ancestors: Set<string> } | null
+}
+
 export async function auditSkills(
   { projectPath }: { projectPath?: string } = {},
-  { home = homedir(), signal }: { home?: string; signal?: AbortSignal } = {},
+  {
+    home = homedir(),
+    signal,
+    systemRoots = defaultSystemRoots(),
+  }: { home?: string; signal?: AbortSignal; systemRoots?: SystemRoot[] } = {},
 ): Promise<AuditReport> {
+  signal?.throwIfAborted()
   const userHome = await realpath(home)
   const budget = AbortSignal.timeout(20_000)
   const scanSignal = AbortSignal.any([budget, ...(signal ? [signal] : [])])
@@ -209,27 +255,30 @@ export async function auditSkills(
       )
     }
   }
-  const roots: AuditRoot[] = []
-  for (const [scope, base] of [
-    ['user', userHome],
-    ['project', project],
-  ] as const) {
-    if (!base) continue
-    for (const location of locations)
-      roots.push({
-        id: `${scope}-${location}`,
-        label: `${scope === 'user' ? 'User' : 'Project'} · .${location}/skills`,
-        path: resolve(base, `.${location}`, 'skills'),
-        scope,
-        location,
-        status: 'scanned',
-      })
-  }
-  const skills: ReadSkill[] = []
+  const settings: HarnessSettings = await readHarnessSettings(
+    userHome,
+    project,
+    signal,
+  )
+  const scans: RootScan[] = []
   const issues: AuditIssue[] = []
-  let entryCount = 0
-  let totalBytes = 0
-  let exhausted = false
+  function addRoot(
+    root: Omit<AuditRoot, 'id' | 'status'>,
+    area = '',
+  ): AuditRoot {
+    const added: AuditRoot = {
+      ...root,
+      id: `root-${scans.length}`,
+      status: 'scanned',
+    }
+    scans.push({
+      root: added,
+      area,
+      queue: [{ directory: added.path, ancestors: new Set(), depth: 0 }],
+      listing: null,
+    })
+    return added
+  }
   function issue(
     root: AuditRoot,
     kind: AuditIssue['kind'],
@@ -237,139 +286,203 @@ export async function auditSkills(
     message: string,
     coverage: 'complete' | 'partial' = 'partial',
   ) {
-    issues.push({ rootId: root.id, kind, path, message })
+    issues.push({ rootId: root.id, entryId: null, kind, path, message })
     if (coverage === 'partial') root.status = 'partial'
   }
+  for (const [scope, base] of [
+    ['user', userHome],
+    ['project', project],
+  ] as const) {
+    if (!base) continue
+    for (const location of locations)
+      addRoot({
+        label: `${scope === 'user' ? 'User' : 'Project'} · .${location}/skills`,
+        path: resolve(base, `.${location}`, 'skills'),
+        scope,
+        location,
+      })
+  }
+  const repository = project ? await repositoryRoot(project, userHome) : null
+  if (project && repository && repository !== project) {
+    let directory = dirname(project)
+    while (inside(repository, directory) || directory === repository) {
+      for (const location of ['claude', 'agents'] as const)
+        addRoot({
+          label: `Parent · ${relative(dirname(repository), directory)}/.${location}/skills`,
+          path: join(directory, `.${location}`, 'skills'),
+          scope: 'parent',
+          location,
+        })
+      if (directory === repository) break
+      directory = dirname(directory)
+    }
+  }
+  for (const root of systemRoots) addRoot({ ...root, scope: 'system' })
+
+  const nested = project
+    ? await findNestedRoots(project, scanSignal, signal)
+    : { roots: [], incomplete: '' }
+  for (const found of nested.roots)
+    addRoot(
+      {
+        label: `Nested · ${found.area}/.${found.location}/skills`,
+        path: join(project ?? '', found.area, `.${found.location}`, 'skills'),
+        scope: 'nested',
+        location: found.location,
+      },
+      found.area,
+    )
+
+  const skills: ReadSkill[] = []
+  let entryCount = 0
+  let totalBytes = 0
+  let stopped: string | null = null
+
+  /** Returns null when the shared byte budget cannot fit the file. */
+  async function readSide(path: string) {
+    const file = await inspectFile(path)
+    if (!file || file.size > limits.sideFileBytes) throw new FileChangedError()
+    if (totalBytes + file.size > limits.totalBytes) return null
+    const bytes = await readInspected(file, limits.sideFileBytes, scanSignal)
+    totalBytes += bytes.length
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  }
+
+  async function exists(path: string) {
+    try {
+      await stat(path)
+      return true
+    } catch (error) {
+      if (hasCode(error, 'ENOENT') || hasCode(error, 'ENOTDIR')) return false
+      return true
+    }
+  }
+
   async function readSkill(
-    root: AuditRoot,
-    directory: string,
-  ): Promise<boolean> {
+    scan: RootScan,
+    task: Task,
+  ): Promise<'skill' | 'none' | 'budget'> {
+    const { root } = scan
+    const directory = task.directory
     const path = join(directory, 'SKILL.md')
-    let handle: Awaited<ReturnType<typeof open>> | undefined
     let found = false
     try {
-      const link = await lstat(path)
+      await lstat(path)
       found = true
-      const target = await realpath(path)
-      const info = link.isSymbolicLink() ? await lstat(target) : link
-      if (!info.isFile()) {
+      const file = await inspectFile(path)
+      if (!file) {
         issue(
           root,
           'unsafe-file',
           path,
           'SKILL.md does not resolve to a regular file. Special files and directories are not read.',
         )
-        return true
+        return 'skill'
       }
-      if (info.size > limits.fileBytes) {
+      if (file.size > limits.fileBytes) {
         issue(root, 'limit', path, 'SKILL.md exceeds the 256 KiB audit limit.')
-        return true
+        return 'skill'
       }
       if (
         skills.length >= limits.skills ||
-        totalBytes + info.size > limits.totalBytes
+        totalBytes + file.size > limits.totalBytes
       ) {
-        exhausted = true
-        issue(
-          root,
-          'limit',
-          directory,
-          'The scan reached its 2,000-skill or 16 MiB limit. Remaining locations were not fully checked.',
-        )
-        return true
+        stopped ??=
+          'The scan reached its 2,000-skill or 16 MiB limit. This location was not fully checked.'
+        return 'budget'
       }
-      handle = await open(
-        target,
-        constants.O_RDONLY |
-          (constants.O_NOFOLLOW ?? 0) |
-          (constants.O_NONBLOCK ?? 0),
-      )
-      const opened = await handle.stat()
-      if (
-        !opened.isFile() ||
-        opened.ino !== info.ino ||
-        opened.dev !== info.dev ||
-        opened.size > limits.fileBytes
-      )
-        throw new Error('File changed')
-      const buffer = Buffer.alloc(limits.fileBytes + 1)
-      let length = 0
-      while (length < buffer.length) {
-        scanSignal.throwIfAborted()
-        const { bytesRead } = await handle.read(
-          buffer,
-          length,
-          buffer.length - length,
-          null,
-        )
-        if (!bytesRead) break
-        length += bytesRead
-      }
-      totalBytes += length
-      if (length > limits.fileBytes || totalBytes > limits.totalBytes) {
-        exhausted = totalBytes > limits.totalBytes
-        issue(
-          root,
-          'limit',
-          path,
-          'The file changed or exceeded an audit size limit. It was not compared.',
-        )
-        return true
-      }
-      const bytes = buffer.subarray(0, length)
-      const parsed = metadata(
+      const bytes = await readInspected(file, limits.fileBytes, scanSignal)
+      totalBytes += bytes.length
+      const parsed = readMetadata(
         new TextDecoder('utf-8', { fatal: true }).decode(bytes),
         basename(directory),
       )
-      if (parsed.problem)
-        issue(root, 'metadata', path, parsed.problem, 'complete')
+      const checks: ReadSkill['checks'] = [...parsed.problems]
+      const folder = await realpath(directory)
+      const missing: string[] = []
+      for (const linked of linkedPaths(parsed.body))
+        if (!(await exists(join(directory, linked)))) missing.push(linked)
+      for (const linked of missing.slice(0, limits.missingLinks))
+        checks.push({
+          kind: 'missing-resource',
+          message: `Linked file “${linked}” was not found in this skill folder.`,
+        })
+      if (missing.length > limits.missingLinks)
+        checks.push({
+          kind: 'missing-resource',
+          message: `${missing.length - limits.missingLinks} more linked files were not found in this skill folder.`,
+        })
+      let codexManualOnly = false
+      const openai = join(directory, 'agents', 'openai.yaml')
+      if (await exists(openai)) {
+        try {
+          const text = await readSide(openai)
+          if (text === null)
+            issue(
+              root,
+              'limit',
+              openai,
+              'agents/openai.yaml was not read because the scan reached its 16 MiB limit.',
+            )
+          const policy = openaiPolicy(text === null ? null : parseYaml(text))
+          codexManualOnly = policy.manualOnly
+          for (const icon of new Set(policy.icons))
+            if (!(await exists(join(directory, icon))))
+              checks.push({
+                kind: 'missing-resource',
+                message: `Icon “${icon}” named in agents/openai.yaml was not found.`,
+              })
+        } catch {
+          scanSignal.throwIfAborted()
+          checks.push({
+            kind: 'portability',
+            message:
+              'agents/openai.yaml could not be read as YAML within 64 KiB; Codex may ignore its settings.',
+          })
+        }
+      }
+      const segments = relative(root.path, directory).split(sep)
       skills.push({
-        id: String(skills.length),
         rootId: root.id,
         name: parsed.name,
         directoryName: basename(directory),
         path,
-        target,
-        identity:
-          opened.ino === 0 ? `path:${target}` : `${opened.dev}:${opened.ino}`,
+        target: file.target,
+        folder,
+        synced:
+          root.scope === 'user' &&
+          root.location === 'claude' &&
+          segments.length === 2 &&
+          segments[0] === 'synced',
+        identity: file.identity,
         digest: createHash('sha256').update(bytes).digest('hex'),
+        depth: task.depth,
+        area: scan.area,
+        flags: parsed.flags,
+        codexManualOnly,
+        checks,
       })
-      return true
+      return 'skill'
     } catch (error) {
       scanSignal.throwIfAborted()
-      if (!found && hasCode(error, 'ENOENT')) return false
+      if (!found && hasCode(error, 'ENOENT')) return 'none'
       issue(
         root,
         'unreadable',
         path,
         'Could not safely read this skill. Check permissions, encoding, and whether its files changed during the scan.',
       )
-      return true
-    } finally {
-      await handle?.close()
+      return 'skill'
     }
   }
-  async function walk(
-    root: AuditRoot,
-    directory: string,
-    ancestors: Set<string>,
-    depth: number,
-  ) {
-    scanSignal.throwIfAborted()
-    if (exhausted) {
-      root.status = 'partial'
-      return
-    }
-    if (depth === 0 && ++entryCount > limits.entries) {
-      exhausted = true
-      issue(
-        root,
-        'limit',
-        directory,
-        'The scan reached its 5,000-entry limit. Remaining locations were not fully checked.',
-      )
-      return
-    }
+
+  /**
+   * Visits one queued folder: reads its SKILL.md or opens it for listing.
+   * Returns false when a scan limit stopped the visit before it finished.
+   */
+  async function visit(scan: RootScan, task: Task): Promise<boolean> {
+    const { root } = scan
+    const { directory, depth } = task
     let target: string
     try {
       const link = await lstat(directory)
@@ -387,7 +500,7 @@ export async function auditSkills(
             'This link has no reachable target. Restore its source or remove it manually after checking your setup.',
             depth === 0 ? 'partial' : 'complete',
           )
-          return
+          return true
         }
         throw error
       }
@@ -399,9 +512,9 @@ export async function auditSkills(
             directory,
             'This skill location points to a file rather than a directory.',
           )
-        return
+        return true
       }
-      if (ancestors.has(target)) {
+      if (task.ancestors.has(target)) {
         issue(
           root,
           'cycle',
@@ -409,10 +522,14 @@ export async function auditSkills(
           'A circular folder link was skipped.',
           'complete',
         )
-        return
+        return true
       }
-      if (await readSkill(root, directory)) return
-      if (ignored.has(basename(directory))) return
+      if (depth > 0) {
+        const read = await readSkill(scan, task)
+        if (read === 'budget') return false
+        if (read !== 'none') return true
+      }
+      if (depth > 0 && ignored.has(basename(directory))) return true
       if (depth >= limits.depth) {
         issue(
           root,
@@ -420,38 +537,22 @@ export async function auditSkills(
           directory,
           'Folders deeper than eight levels are not scanned.',
         )
-        return
+        return true
       }
-      const next = new Set([...ancestors, target])
-      const dir = await opendir(directory)
-      for await (const child of dir) {
-        scanSignal.throwIfAborted()
-        if (exhausted) {
-          root.status = 'partial'
-          break
-        }
-        if (++entryCount > limits.entries) {
-          exhausted = true
-          issue(
-            root,
-            'limit',
-            directory,
-            'The scan reached its 5,000-entry limit. Remaining locations were not fully checked.',
-          )
-          break
-        }
-        if (
-          child.name.startsWith('.') ||
-          (!child.isDirectory() && !child.isSymbolicLink())
-        )
-          continue
-        await walk(root, join(directory, child.name), next, depth + 1)
+      scan.listing = {
+        dir: await opendir(directory),
+        task,
+        ancestors: new Set([...task.ancestors, target]),
       }
+      return true
     } catch (error) {
       scanSignal.throwIfAborted()
-      if (hasCode(error, 'ENOENT') && depth === 0) {
+      if (
+        (hasCode(error, 'ENOENT') || hasCode(error, 'ENOTDIR')) &&
+        depth === 0
+      ) {
         root.status = 'missing'
-        return
+        return true
       }
       issue(
         root,
@@ -459,40 +560,253 @@ export async function auditSkills(
         directory,
         'This folder could not be read. Check access permissions and whether it still exists.',
       )
+      return true
     }
   }
-  for (const [index, root] of roots.entries()) {
+
+  /** Reads up to one quantum of entries from the root's open folder. */
+  async function list(scan: RootScan) {
+    const listing = scan.listing
+    if (!listing) return
     try {
-      await walk(root, root.path, new Set(), 0)
-    } catch (error) {
-      signal?.throwIfAborted()
-      if (!budget.aborted) throw error
-      for (const remaining of roots.slice(index))
-        issue(
-          remaining,
-          'limit',
-          remaining.path,
-          'The 20-second scan limit was reached. Results collected so far are shown; this location was not fully checked.',
+      for (let index = 0; index < quantum; index++) {
+        scanSignal.throwIfAborted()
+        if (entryCount >= limits.entries) {
+          stopped ??=
+            'The scan reached its 5,000-entry limit. This location was not fully checked.'
+          return
+        }
+        const child = await listing.dir.read()
+        if (!child) {
+          scan.listing = null
+          await listing.dir.close()
+          return
+        }
+        entryCount++
+        if (
+          child.name.startsWith('.') ||
+          (!child.isDirectory() && !child.isSymbolicLink())
         )
-      break
+          continue
+        scan.queue.push({
+          directory: join(listing.task.directory, child.name),
+          ancestors: listing.ancestors,
+          depth: listing.task.depth + 1,
+        })
+      }
+    } catch {
+      scanSignal.throwIfAborted()
+      scan.listing = null
+      await listing.dir.close().catch(() => undefined)
+      issue(
+        scan.root,
+        'unreadable',
+        listing.task.directory,
+        'This folder could not be read. Check access permissions and whether it still exists.',
+      )
     }
+  }
+
+  // Round-robin: each root takes a bounded turn, and folders are visited
+  // breadth-first, so one large root cannot exhaust the shared budget before
+  // ordinary skill folders in the other roots are examined.
+  const pending = (scan: RootScan) => !!scan.listing || scan.queue.length > 0
+  try {
+    while (!stopped) {
+      const active = scans.filter(pending)
+      if (!active.length) break
+      for (const scan of active) {
+        if (stopped) break
+        scanSignal.throwIfAborted()
+        if (scan.listing) await list(scan)
+        // The folder leaves the queue only once visited, so a folder
+        // interrupted by a limit keeps its location incomplete.
+        else if (await visit(scan, scan.queue[0])) scan.queue.shift()
+      }
+    }
+  } catch (error) {
+    signal?.throwIfAborted()
+    if (!budget.aborted) throw error
+    stopped =
+      'The 20-second scan limit was reached. Results collected so far are shown; this location was not fully checked.'
+  } finally {
+    for (const scan of scans)
+      await scan.listing?.dir.close().catch(() => undefined)
   }
   signal?.throwIfAborted()
+  if (stopped)
+    for (const scan of scans)
+      if (pending(scan))
+        issue(
+          scan.root,
+          'limit',
+          scan.listing?.task.directory ??
+            scan.queue[0]?.directory ??
+            scan.root.path,
+          stopped,
+        )
+
+  const order = new Map(scans.map((scan, index) => [scan.root.id, index]))
+  skills.sort(
+    (a, b) =>
+      (order.get(a.rootId) ?? 0) - (order.get(b.rootId) ?? 0) ||
+      (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
+  )
+  const identified = skills.map((skill, index) => ({
+    ...skill,
+    id: String(index),
+  }))
+  const rootById = new Map(scans.map((scan) => [scan.root.id, scan.root]))
   const contentGroups = new Map<string, Map<string, string>>()
-  const entries = skills.map(({ identity: _identity, digest, ...entry }) => {
-    const name = entry.name.toLowerCase()
+  let listedChecks = 0
+  let omitted: (typeof identified)[number] | undefined
+  const entries = identified.map((skill): AuditEntry => {
+    const name = skill.name.toLowerCase()
     const groups = contentGroups.get(name) ?? new Map<string, string>()
-    const contentGroup = groups.get(digest) ?? String(groups.size + 1)
-    groups.set(digest, contentGroup)
+    const contentGroup = groups.get(skill.digest) ?? String(groups.size + 1)
+    groups.set(skill.digest, contentGroup)
     contentGroups.set(name, groups)
-    return { ...entry, contentGroup }
+    const root = rootById.get(skill.rootId)
+    if (!root) throw new Error('Unknown audit root.')
+    for (const check of skill.checks)
+      if (listedChecks++ >= limits.checks) omitted ??= skill
+      else
+        issues.push({
+          rootId: skill.rootId,
+          entryId: skill.id,
+          kind: check.kind,
+          path: skill.path,
+          message: check.message,
+        })
+    return {
+      id: skill.id,
+      rootId: skill.rootId,
+      name: skill.name,
+      directoryName: skill.directoryName,
+      path: skill.path,
+      target: skill.target,
+      folder: skill.folder,
+      contentGroup,
+      synced: skill.synced,
+      visibility: interpretSkill({ ...skill, root }, settings, userHome),
+    }
   })
+  if (omitted)
+    issues.push({
+      rootId: omitted.rootId,
+      entryId: null,
+      kind: 'limit',
+      path: omitted.path,
+      message: `${(listedChecks - limits.checks).toLocaleString('en-US')} more skill checks, starting with this skill, were found but are not listed.`,
+    })
   return {
+    id: randomUUID(),
     scannedAt: new Date().toISOString(),
     projectPath: project,
-    roots,
+    repositoryRoot: repository,
+    roots: scans.map((scan) => scan.root),
     entries,
-    findings: findingsFor(skills, roots),
+    findings: findingsFor(identified, [...rootById.values()]),
     issues,
+    settings: settings.sources,
+    nestedSearch: !project
+      ? { status: 'not-run', message: '' }
+      : nested.incomplete
+        ? { status: 'partial', message: nested.incomplete }
+        : {
+            status: 'complete',
+            message: `${nested.roots.length} nested skill ${nested.roots.length === 1 ? 'folder' : 'folders'} found`,
+          },
   }
+}
+
+type NestedRoot = { area: string; location: 'agents' | 'claude' | 'cursor' }
+
+/**
+ * Finds skill folders inside nested project folders without following links,
+ * skipping hidden, dependency and build folders.
+ */
+async function findNestedRoots(
+  project: string,
+  scanSignal: AbortSignal,
+  signal?: AbortSignal,
+): Promise<{ roots: NestedRoot[]; incomplete: string }> {
+  const roots: NestedRoot[] = []
+  const queue = [{ directory: project, depth: 0 }]
+  let entries = 0
+  const deadline = AbortSignal.any([scanSignal, AbortSignal.timeout(5_000)])
+  try {
+    while (queue.length) {
+      const next = queue.shift()
+      if (!next) break
+      let dir: Dir
+      try {
+        dir = await opendir(next.directory)
+      } catch {
+        deadline.throwIfAborted()
+        continue
+      }
+      try {
+        for await (const child of dir) {
+          deadline.throwIfAborted()
+          if (++entries > limits.nestedEntries)
+            return {
+              roots,
+              incomplete:
+                'Nested project folders were searched only partly (20,000-entry limit). Skill folders deeper in the project may be missing from this report.',
+            }
+          if (!child.isDirectory()) continue
+          if (
+            next.depth > 0 &&
+            (child.name === '.agents' ||
+              child.name === '.claude' ||
+              child.name === '.cursor')
+          ) {
+            try {
+              if (
+                (
+                  await stat(join(next.directory, child.name, 'skills'))
+                ).isDirectory()
+              ) {
+                roots.push({
+                  area: relative(project, next.directory).split(sep).join('/'),
+                  location: child.name.slice(1) as NestedRoot['location'],
+                })
+                if (roots.length >= limits.nestedRoots)
+                  return {
+                    roots,
+                    incomplete:
+                      'More than 50 nested skill folders were found; the rest were not scanned.',
+                  }
+              }
+            } catch {
+              deadline.throwIfAborted()
+            }
+            continue
+          }
+          if (
+            child.name.startsWith('.') ||
+            ignored.has(child.name) ||
+            next.depth + 1 > limits.nestedDepth
+          )
+            continue
+          queue.push({
+            directory: join(next.directory, child.name),
+            depth: next.depth + 1,
+          })
+        }
+      } finally {
+        await dir.close().catch(() => undefined)
+      }
+    }
+  } catch (error) {
+    signal?.throwIfAborted()
+    if (!deadline.aborted) throw error
+    return {
+      roots,
+      incomplete:
+        'Nested project folders were searched only partly (time limit). Skill folders deeper in the project may be missing from this report.',
+    }
+  }
+  return { roots, incomplete: '' }
 }

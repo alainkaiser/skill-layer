@@ -14,12 +14,14 @@ import { CollectionChoices } from './collection-dialog'
 import { SkillDescription } from './skill-description'
 
 export function SaveDialog({
+  accountId,
   skills,
   collections,
   initialCollection,
   onSave,
   onClose,
 }: {
+  accountId: string
   skills: Skill[]
   collections: Collection[]
   initialCollection?: string
@@ -69,7 +71,11 @@ export function SaveDialog({
       setBusy('lookup')
       setError('')
       try {
-        const resolved = await resolveSource(reference, request.signal)
+        const resolved = await resolveSource(
+          reference,
+          request.signal,
+          accountId,
+        )
         if (request.signal.aborted) return
         focusPreview.current = document.activeElement === submitRef.current
         setCandidates(resolved.skills)

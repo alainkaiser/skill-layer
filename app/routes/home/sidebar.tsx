@@ -8,12 +8,17 @@ import {
   ScanSearch,
 } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '~/components/ui/button'
-import type { Collection, Skill, View } from '~/data/library'
+import type { Collection, LibraryDocument, Skill, View } from '~/data/library'
+import { exportLibrary } from '~/lib/api'
 import { cn } from '~/lib/cn'
+import { MAX_LIBRARY_BYTES, parseLibrary } from '../../../shared/library-schema'
 import { CollectionActions } from './collection-actions'
 
 type Props = {
+  account: { id: string; name: string }
+  onRestore: (document: LibraryDocument) => Promise<boolean>
   skills: Skill[]
   collections: Collection[]
   view: View
@@ -25,6 +30,8 @@ type Props = {
 }
 
 export function Sidebar({
+  account,
+  onRestore,
   skills,
   collections,
   view,
@@ -35,6 +42,8 @@ export function Sidebar({
   onDeleteCollection,
 }: Props) {
   const [expanded, setExpanded] = useState(false)
+  const [restore, setRestore] = useState<LibraryDocument | null>(null)
+  const [restoreError, setRestoreError] = useState('')
   const toggleRef = useRef<HTMLButtonElement>(null)
   const homeRef = useRef<HTMLButtonElement>(null)
   function navigate(next: View) {
@@ -206,6 +215,88 @@ export function Sidebar({
             <ScanSearch className="size-4 shrink-0" aria-hidden="true" />
             Local audit
           </button>
+        </div>
+        <div className="mt-6 border-border border-t px-3 pt-4 text-sm">
+          <p>Signed in as {account.name}</p>
+          <button
+            type="button"
+            className="mt-2 block underline"
+            onClick={async () => {
+              try {
+                const url = URL.createObjectURL(await exportLibrary(account.id))
+                const link = document.createElement('a')
+                link.href = url
+                link.download = 'skill-layer-library.json'
+                link.click()
+                setTimeout(() => URL.revokeObjectURL(url), 1000)
+              } catch (error) {
+                toast.error(
+                  error instanceof Error
+                    ? error.message
+                    : 'Your library could not be exported.',
+                )
+              }
+            }}
+          >
+            Export library
+          </button>
+          <label className="mt-2 block cursor-pointer underline">
+            Choose library to restore
+            <input
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              onChange={async (event) => {
+                const file = event.currentTarget.files?.[0]
+                event.currentTarget.value = ''
+                setRestore(null)
+                setRestoreError('')
+                if (!file) return
+                try {
+                  if (file.size > MAX_LIBRARY_BYTES)
+                    throw new Error('The file exceeds the 1 MiB limit.')
+                  setRestore(parseLibrary(JSON.parse(await file.text())))
+                } catch (error) {
+                  setRestoreError(
+                    error instanceof Error
+                      ? error.message
+                      : 'Invalid library file.',
+                  )
+                }
+              }}
+            />
+          </label>
+          {restoreError && <p role="alert">{restoreError}</p>}
+          {restore && (
+            <div className="mt-2">
+              <p>
+                Replace your library with {restore.skills.length} skills and{' '}
+                {restore.collections.length} collections?
+              </p>
+              <button
+                type="button"
+                className="mt-1 underline"
+                onClick={async () => {
+                  if (await onRestore(restore)) setRestore(null)
+                }}
+              >
+                Confirm replacement
+              </button>
+              <button
+                type="button"
+                className="ml-3 underline"
+                onClick={() => setRestore(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+          <form method="post" action="/auth/logout">
+            <input type="hidden" name="account" value={account.id} />
+            <button type="submit" className="mt-2 underline">
+              Sign out
+            </button>
+          </form>
         </div>
       </nav>
     </aside>

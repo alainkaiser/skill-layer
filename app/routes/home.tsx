@@ -1,10 +1,12 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { data } from 'react-router'
 import { toast } from 'sonner'
 import type { Collection, LibraryDocument, Skill, View } from '~/data/library'
-import { loadLibrary } from '~/lib/api'
-import { useLibrary } from '~/lib/use-library'
+import { verifyAccount } from '~/lib/api'
+import { UNCONFIRMED_SAVE_MESSAGE, useLibrary } from '~/lib/use-library'
+import { authContext } from '~/services/auth.server'
+import { readLibrary } from '~/services/library.server'
 import type { Route } from './+types/home'
-import { LocalAudit } from './home/audit'
 import { OrganizeDialog } from './home/collection-dialog'
 import { CollectionNameDialog } from './home/collection-name-dialog'
 import { CommandsDialog } from './home/commands-dialog'
@@ -24,8 +26,60 @@ export function meta(_: Route.MetaArgs) {
   ]
 }
 
-export async function clientLoader({ request }: Route.ClientLoaderArgs) {
-  return loadLibrary(request.signal)
+type Account = { id: string; name: string }
+
+const notices = {
+  'sign-in-failed': 'GitHub sign-in was not completed. Try again.',
+  'signed-out-locally':
+    'You are signed out on this device, but the sign-in service could not be reached.',
+}
+
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const scope = context.get(authContext)
+  let user: Awaited<ReturnType<typeof scope.currentUser>>
+  try {
+    user = await scope.currentUser()
+  } catch (error) {
+    if (!(error instanceof Response)) throw error
+    return data(
+      { kind: 'session-unverified' as const, message: await error.text() },
+      { status: error.status },
+    )
+  }
+  if (!user) {
+    const notice = new URL(request.url).searchParams.get('notice')
+    return {
+      kind: 'signed-out' as const,
+      notice:
+        notice && Object.hasOwn(notices, notice)
+          ? notices[notice as keyof typeof notices]
+          : null,
+    }
+  }
+  const account: Account = {
+    id: user.id,
+    name:
+      typeof user.user_metadata?.user_name === 'string'
+        ? user.user_metadata.user_name
+        : user.id,
+  }
+  try {
+    return {
+      kind: 'ready' as const,
+      account,
+      library: await readLibrary(scope.client, user.id),
+    }
+  } catch (error) {
+    if (!(error instanceof Response)) throw error
+    return data(
+      {
+        kind: 'library-unavailable' as const,
+        account,
+        message: await error.text(),
+      },
+      { status: error.status },
+    )
+  }
 }
 
 type ActiveDialog =
@@ -46,8 +100,134 @@ type ActiveDialog =
     }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
-  const { library, saving, update, addSharedCollection } =
-    useLibrary(loaderData)
+  switch (loaderData.kind) {
+    case 'signed-out':
+      return (
+        <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-4 p-6">
+          <h1 className="font-semibold text-2xl">Your skill library</h1>
+          <p>Sign in to access your library across devices.</p>
+          {loaderData.notice && (
+            <p role="status" className="text-muted-foreground">
+              {loaderData.notice}
+            </p>
+          )}
+          <form method="post" action="/auth/login">
+            <button
+              type="submit"
+              className="rounded-md bg-primary px-4 py-2 text-primary-foreground"
+            >
+              Continue with GitHub
+            </button>
+          </form>
+        </main>
+      )
+    case 'session-unverified':
+      return (
+        <Recovery
+          title="Your session could not be verified"
+          message={loaderData.message}
+          account={null}
+        />
+      )
+    case 'library-unavailable':
+      return (
+        <Recovery
+          title="Your library could not be opened"
+          message={loaderData.message}
+          account={loaderData.account}
+        />
+      )
+    case 'ready':
+      return (
+        <AccountGuard
+          key={loaderData.account.id}
+          account={loaderData.account}
+          initial={loaderData.library}
+        />
+      )
+  }
+}
+
+function Recovery({
+  title,
+  message,
+  account,
+}: {
+  title: string
+  message: string
+  account: Account | null
+}) {
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-3 p-6">
+      <h1 className="font-semibold text-xl">{title}</h1>
+      <p className="text-muted-foreground">{message}</p>
+      {account ? (
+        <p className="text-muted-foreground">
+          Signed in as {account.name}. Your saved data has not been reset.
+        </p>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-4">
+        <a
+          href="/"
+          className="font-medium text-primary underline underline-offset-2"
+        >
+          Try again
+        </a>
+        <form method="post" action="/auth/logout">
+          {account && <input type="hidden" name="account" value={account.id} />}
+          <button type="submit" className="underline underline-offset-2">
+            {account ? 'Sign out' : 'Sign out on this device'}
+          </button>
+        </form>
+      </div>
+    </main>
+  )
+}
+
+function AccountGuard({
+  account,
+  initial,
+}: {
+  account: { id: string; name: string }
+  initial: LibraryDocument
+}) {
+  const [lost, setLost] = useState(false)
+  useEffect(() => {
+    const lose = () => setLost(true)
+    const check = () => {
+      void verifyAccount(account.id).catch(() => {})
+    }
+    window.addEventListener('skill-layer-auth-lost', lose)
+    window.addEventListener('focus', check)
+    return () => {
+      window.removeEventListener('skill-layer-auth-lost', lose)
+      window.removeEventListener('focus', check)
+    }
+  }, [account.id])
+  if (lost)
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-4 p-6">
+        <h1 className="font-semibold text-xl">Your session changed</h1>
+        <p>Reload to open the current account.</p>
+        <a className="underline" href="/">
+          Reload
+        </a>
+      </main>
+    )
+  return <LibraryEditor account={account} initial={initial} />
+}
+
+function LibraryEditor({
+  account,
+  initial,
+}: {
+  account: { id: string; name: string }
+  initial: LibraryDocument
+}) {
+  const { library, status, update, addSharedCollection } = useLibrary(
+    initial,
+    account.id,
+  )
   const { skills, collections } = library
   const [selected, setSelected] = useState<string[]>([])
   const [view, setView] = useState<View>({ kind: 'all' })
@@ -177,9 +357,36 @@ export default function Home({ loaderData }: Route.ComponentProps) {
     )
   }
   return (
-    <div className="flex h-dvh flex-col" aria-busy={saving}>
+    <div className="flex h-dvh flex-col" aria-busy={status === 'saving'}>
+      {status === 'unconfirmed' && (
+        <p
+          role="alert"
+          className="border-border border-b bg-muted px-4 py-2 text-sm"
+        >
+          {UNCONFIRMED_SAVE_MESSAGE}{' '}
+          <a href="/" className="font-medium underline underline-offset-2">
+            Reload
+          </a>
+        </p>
+      )}
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <Sidebar
+          account={account}
+          onRestore={async (document) => {
+            const saved = await save(
+              (current) => ({ ...document, revision: current.revision }),
+              'Library restored',
+            )
+            if (!saved) return false
+            setSelected([])
+            setQuery('')
+            if (
+              view.kind === 'collection' &&
+              !document.collections.some((item) => item.id === view.id)
+            )
+              changeView({ kind: 'all' })
+            return true
+          }}
           skills={skills}
           collections={collections}
           view={view}
@@ -223,7 +430,14 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
             {view.kind === 'audit' ? (
-              <LocalAudit />
+              <div className="p-8">
+                <h1 className="font-semibold text-xl">Local audit</h1>
+                <p className="mt-3">
+                  In a Skill Layer checkout, run <code>npm run build</code> and
+                  then <code>npm start</code> on your computer to inspect local
+                  skills and compare copies.
+                </p>
+              </div>
             ) : (
               <Library
                 searchRef={searchRef}
@@ -303,6 +517,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
       )}
       {dialog?.kind === 'save' && (
         <SaveDialog
+          accountId={account.id}
           skills={skills}
           collections={collections}
           initialCollection={view.kind === 'collection' ? view.id : undefined}

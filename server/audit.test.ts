@@ -4,6 +4,7 @@ import fs, {
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rm,
   symlink,
   writeFile,
@@ -13,7 +14,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 import { parseAuditReport } from '../shared/audit.js'
+import { findingPrompt } from '../shared/fix-prompt.js'
+import { nameResolution } from '../shared/harnesses.js'
 import { auditSkills, parseAuditRequest } from './audit.js'
+import { codexDisabledPaths } from './harnesses.js'
+import { linkedPaths } from './skill-metadata.js'
 
 async function fixture(t: TestContext) {
   const base = await mkdtemp(join(tmpdir(), 'skill-layer-audit-'))
@@ -36,11 +41,15 @@ async function fixture(t: TestContext) {
     )
     return directory
   }
-  return { base, home, project, skill }
+  const scan = (
+    input: Parameters<typeof auditSkills>[0] = {},
+    options: Parameters<typeof auditSkills>[1] = {},
+  ) => auditSkills(input, { home, systemRoots: [], ...options })
+  return { base, home, project, skill, scan }
 }
 
 test('shared links and hardlinks are not reported as independent copies', async (t) => {
-  const { home, skill } = await fixture(t)
+  const { home, skill, scan } = await fixture(t)
   const source = await skill(join(home, '.agents/skills'), 'design')
   await mkdir(join(home, '.claude/skills'), { recursive: true })
   await symlink(source, join(home, '.claude/skills/design'), 'dir')
@@ -48,7 +57,7 @@ test('shared links and hardlinks are not reported as independent copies', async 
   await mkdir(hardlink, { recursive: true })
   await link(join(source, 'SKILL.md'), join(hardlink, 'SKILL.md'))
   const before = await readFile(join(source, 'SKILL.md'), 'utf8')
-  const report = parseAuditReport(await auditSkills({}, { home }))
+  const report = parseAuditReport(await scan())
   assert.equal(report.entries.length, 3)
   assert.deepEqual(
     report.findings.map((finding) => finding.kind),
@@ -61,12 +70,12 @@ test('shared links and hardlinks are not reported as independent copies', async 
 })
 
 test('matching definitions and drifted same-name skills have distinct findings', async (t) => {
-  const { home, skill } = await fixture(t)
+  const { home, skill, scan } = await fixture(t)
   await skill(join(home, '.agents/skills'), 'design')
   await skill(join(home, '.cursor/skills'), 'design')
   await skill(join(home, '.agents/skills'), 'deploy')
   await skill(join(home, '.claude/skills'), 'deploy', 'Different guidance')
-  const report = await auditSkills({}, { home })
+  const report = await scan()
   assert.deepEqual(
     report.findings
       .map(({ kind, name }) => ({ kind, name }))
@@ -79,7 +88,7 @@ test('matching definitions and drifted same-name skills have distinct findings',
 })
 
 test('Claude precedence is tied to folder names and never inferred for Codex', async (t) => {
-  const { home, project, skill } = await fixture(t)
+  const { home, project, skill, scan } = await fixture(t)
   await skill(
     join(home, '.claude/skills'),
     'deploy',
@@ -94,7 +103,7 @@ test('Claude precedence is tied to folder names and never inferred for Codex', a
   )
   await skill(join(home, '.agents/skills'), 'review')
   await skill(join(project, '.agents/skills'), 'review', 'Project review')
-  const report = await auditSkills({ projectPath: project }, { home })
+  const report = await scan({ projectPath: project })
   const overrides = report.findings.filter(
     (finding) => finding.kind === 'claude-precedence',
   )
@@ -108,7 +117,7 @@ test('Claude precedence is tied to folder names and never inferred for Codex', a
 })
 
 test('broken links and cycles are reported without claiming missing coverage', async (t) => {
-  const { home, skill } = await fixture(t)
+  const { home, skill, scan } = await fixture(t)
   const root = join(home, '.agents/skills')
   const bad = await skill(root, 'bad')
   await writeFile(
@@ -119,7 +128,7 @@ test('broken links and cycles are reported without claiming missing coverage', a
   await symlink(root, join(root, 'cycle'), 'dir')
   await writeFile(join(home, 'README.md'), 'Not a skill')
   await symlink(join(home, 'README.md'), join(root, 'README.md'))
-  const report = await auditSkills({}, { home })
+  const report = await scan()
   assert.deepEqual(
     new Set(report.issues.map((issue) => issue.kind)),
     new Set(['broken-link', 'cycle', 'metadata']),
@@ -135,29 +144,48 @@ test('broken links and cycles are reported without claiming missing coverage', a
   assert.ok(!JSON.stringify(report).includes('private body'))
 })
 
-test('scan stays in known roots and skips skill resources, hidden folders and nested projects', async (t) => {
-  const { home, project, skill } = await fixture(t)
+test('scan stays in known and nested project roots and skips skill resources and hidden folders', async (t) => {
+  const { home, project, skill, scan } = await fixture(t)
   const root = join(home, '.agents/skills')
   const parent = await skill(root, 'real')
   await skill(join(parent, 'resources'), 'not-a-separate-skill')
   await skill(join(root, '.hidden'), 'excluded')
   await skill(join(root, 'node_modules'), 'excluded')
   await skill(join(home, 'somewhere-else'), 'excluded')
-  await skill(join(project, 'nested/.agents/skills'), 'excluded')
+  await skill(join(project, 'node_modules/pkg/.agents/skills'), 'excluded')
+  await skill(join(project, '.hidden/.agents/skills'), 'excluded')
+  await skill(join(project, 'nested/.agents/skills'), 'nested-project-skill')
   await skill(join(root, 'category'), 'nested-skill')
-  const report = await auditSkills({ projectPath: project }, { home })
+  const report = await scan({ projectPath: project })
   assert.deepEqual(report.entries.map((entry) => entry.name).sort(), [
+    'nested-project-skill',
     'nested-skill',
     'real',
   ])
+  const nested = report.entries.find(
+    (entry) => entry.name === 'nested-project-skill',
+  )
+  assert.equal(
+    report.roots.find((root) => root.id === nested?.rootId)?.scope,
+    'nested',
+  )
+  assert.deepEqual(
+    nested?.visibility.map(({ harness, state }) => [harness, state]),
+    [
+      ['claude', 'not-listed'],
+      ['codex', 'conditional'],
+      ['cursor', 'conditional'],
+    ],
+  )
+  assert.equal(report.nestedSearch.status, 'complete')
 })
 
 test('oversized definitions and excessive nesting report incomplete coverage', async (t) => {
-  const { home, skill } = await fixture(t)
+  const { home, skill, scan } = await fixture(t)
   const huge = await skill(join(home, '.agents/skills'), 'huge')
   await writeFile(join(huge, 'SKILL.md'), 'x'.repeat(262_145))
   await skill(join(home, '.cursor/skills/a/b/c/d/e/f/g/h/i'), 'too-deep')
-  const report = await auditSkills({}, { home })
+  const report = await scan()
   assert.equal(report.entries.length, 0)
   assert.equal(
     report.issues.filter((issue) => issue.kind === 'limit').length,
@@ -198,10 +226,10 @@ test('request validation rejects arbitrary root overrides and relative or nonexi
 })
 
 test('a known root that is a regular file is reported as incomplete', async (t) => {
-  const { home } = await fixture(t)
+  const { home, scan } = await fixture(t)
   await mkdir(join(home, '.codex'))
   await writeFile(join(home, '.codex/skills'), 'Not a folder')
-  const report = await auditSkills({}, { home })
+  const report = await scan()
   assert.equal(
     report.roots.find((root) => root.location === 'codex')?.status,
     'partial',
@@ -210,12 +238,12 @@ test('a known root that is a regular file is reported as incomplete', async (t) 
 })
 
 test('skill definitions are checked before excluding dependency and build folders', async (t) => {
-  const { home, skill } = await fixture(t)
+  const { home, skill, scan } = await fixture(t)
   const names = ['build', 'dist', 'vendor', 'node_modules', '__pycache__']
   for (const name of names) await skill(join(home, '.agents/skills'), name)
   await skill(join(home, '.claude/skills'), 'build', 'Other instructions')
   await skill(join(home, '.cursor/skills/node_modules'), 'not-a-skill-root')
-  const report = await auditSkills({}, { home })
+  const report = await scan()
   assert.deepEqual(
     report.entries.map((entry) => entry.name).sort(),
     [...names, 'build'].sort(),
@@ -224,15 +252,25 @@ test('skill definitions are checked before excluding dependency and build folder
     report.findings.find((finding) => finding.name === 'build')?.kind,
     'conflict',
   )
-  assert.equal(report.issues.length, 0)
+  // Underscores are valid folder names but outside the Agent Skills name format.
+  assert.deepEqual(
+    report.issues.map((issue) => [
+      issue.kind,
+      report.entries.find((entry) => entry.id === issue.entryId)?.name,
+    ]),
+    [
+      ['portability', '__pycache__'],
+      ['portability', 'node_modules'],
+    ],
+  )
 })
 
 test('content groups distinguish matching copies within a conflict without exposing hashes', async (t) => {
-  const { home, skill } = await fixture(t)
+  const { home, skill, scan } = await fixture(t)
   await skill(join(home, '.agents/skills'), 'tdd')
   await skill(join(home, '.claude/skills'), 'tdd')
   await skill(join(home, '.cursor/skills'), 'tdd', 'Other instructions')
-  const report = parseAuditReport(await auditSkills({}, { home }))
+  const report = parseAuditReport(await scan())
   const [canonical, copy, different] = report.entries
   assert.equal(canonical.contentGroup, copy.contentGroup)
   assert.notEqual(canonical.contentGroup, different.contentGroup)
@@ -252,10 +290,10 @@ test('content groups distinguish matching copies within a conflict without expos
 })
 
 test('folder and metadata name mismatches are reported without dropping skills', async (t) => {
-  const { home, skill } = await fixture(t)
+  const { home, skill, scan } = await fixture(t)
   await skill(join(home, '.agents/skills'), 'deploy', 'Guidance', 'deploy-a')
   await skill(join(home, '.cursor/skills'), 'deploy', 'Guidance', 'deploy-b')
-  const report = await auditSkills({}, { home })
+  const report = await scan()
   assert.equal(report.entries.length, 2)
   assert.equal(report.issues.length, 2)
   assert.ok(
@@ -269,12 +307,12 @@ test('folder and metadata name mismatches are reported without dropping skills',
 })
 
 test('file links share regular definitions while unreadable definitions remain incomplete', async (t) => {
-  const { home, skill } = await fixture(t)
+  const { home, skill, scan } = await fixture(t)
   const source = await skill(join(home, '.agents/skills'), 'design')
   const root = join(home, '.claude/skills')
   await mkdir(join(root, 'design'), { recursive: true })
   await symlink(join(source, 'SKILL.md'), join(root, 'design/SKILL.md'))
-  let report = await auditSkills({}, { home })
+  let report = await scan()
   assert.deepEqual(
     report.findings.map((finding) => finding.kind),
     ['shared'],
@@ -287,7 +325,7 @@ test('file links share regular definitions while unreadable definitions remain i
   await writeFile(join(home, 'large.md'), 'x'.repeat(262_145))
   await mkdir(join(root, 'large'))
   await symlink(join(home, 'large.md'), join(root, 'large/SKILL.md'))
-  report = await auditSkills({}, { home })
+  report = await scan()
   assert.deepEqual(
     new Set(report.issues.map((issue) => issue.kind)),
     new Set(['unreadable', 'unsafe-file', 'limit']),
@@ -299,7 +337,7 @@ test('file links share regular definitions while unreadable definitions remain i
 })
 
 test('unknown file identifiers do not merge independent definitions', async (t) => {
-  const { home, skill } = await fixture(t)
+  const { home, skill, scan } = await fixture(t)
   await skill(join(home, '.agents/skills'), 'design')
   await skill(join(home, '.claude/skills'), 'design')
   const lstat = fs.lstat
@@ -333,7 +371,7 @@ test('unknown file identifiers do not merge independent definitions', async (t) 
     opening.mock.restore()
     syncBuiltinESMExports()
   })
-  const report = await auditSkills({}, { home })
+  const report = await scan()
   assert.deepEqual(
     report.findings.map((finding) => finding.kind),
     ['matching'],
@@ -342,7 +380,7 @@ test('unknown file identifiers do not merge independent definitions', async (t) 
 })
 
 test('time limits retain collected results and identify unchecked roots', async (t) => {
-  const { home, skill } = await fixture(t)
+  const { home, skill, scan } = await fixture(t)
   await skill(join(home, '.agents/skills'), 'first')
   await skill(join(home, '.cursor/skills'), 'later')
   const deadline = new AbortController()
@@ -366,7 +404,7 @@ test('time limits retain collected results and identify unchecked roots', async 
     opening.mock.restore()
     syncBuiltinESMExports()
   })
-  const report = parseAuditReport(await auditSkills({}, { home }))
+  const report = parseAuditReport(await scan())
   assert.deepEqual(
     report.entries.map((entry) => entry.name),
     ['first'],
@@ -383,4 +421,454 @@ test('time limits retain collected results and identify unchecked roots', async 
   await assert.rejects(auditSkills({}, { home, signal: AbortSignal.abort() }), {
     name: 'AbortError',
   })
+})
+
+test('a large root cannot starve ordinary skills in later roots', async (t) => {
+  const { home, skill, scan } = await fixture(t)
+  for (let index = 0; index < 5001; index++)
+    await mkdir(join(home, '.agents/skills', `empty-${index}`), {
+      recursive: true,
+    })
+  await skill(join(home, '.claude/skills'), 'normal')
+  const report = parseAuditReport(await scan())
+  assert.deepEqual(
+    report.entries.map((entry) => entry.name),
+    ['normal'],
+  )
+  const status = Object.fromEntries(
+    report.roots.map((root) => [root.location, root.status]),
+  )
+  assert.deepEqual(status, {
+    agents: 'partial',
+    claude: 'scanned',
+    codex: 'missing',
+    cursor: 'missing',
+  })
+  assert.deepEqual(
+    report.issues.map((issue) => [issue.kind, issue.rootId]),
+    [['limit', report.roots[0].id]],
+  )
+  assert.match(report.issues[0].message, /5,000-entry limit/)
+})
+
+test('parent roots up to the repository and nested project roots follow documented scope', async (t) => {
+  const { base, skill, scan } = await fixture(t)
+  const repository = join(base, 'repo')
+  const project = join(repository, 'packages/app')
+  await mkdir(join(repository, '.git'), { recursive: true })
+  await mkdir(project, { recursive: true })
+  await skill(join(repository, '.claude/skills'), 'repo-claude')
+  await skill(join(repository, '.agents/skills'), 'repo-agents')
+  await skill(join(base, '.claude/skills'), 'above-repository')
+  await skill(join(project, '.claude/skills'), 'app-claude')
+  await skill(join(project, 'apps/web/.cursor/skills'), 'web-cursor')
+  await skill(join(project, 'apps/web/.claude/skills'), 'web-claude')
+  const report = parseAuditReport(await scan({ projectPath: project }))
+  assert.equal(report.repositoryRoot, await realpath(repository))
+  assert.deepEqual(
+    report.roots
+      .filter((root) => root.scope === 'parent')
+      .map((root) => root.label),
+    [
+      'Parent · repo/packages/.claude/skills',
+      'Parent · repo/packages/.agents/skills',
+      'Parent · repo/.claude/skills',
+      'Parent · repo/.agents/skills',
+    ],
+  )
+  const states = (name: string) =>
+    report.entries
+      .find((entry) => entry.name === name)
+      ?.visibility.map((item) => `${item.harness}:${item.state}`)
+  assert.equal(
+    report.entries.some((entry) => entry.name === 'above-repository'),
+    false,
+  )
+  assert.deepEqual(states('repo-claude'), [
+    'claude:expected',
+    'codex:not-listed',
+    'cursor:not-listed',
+  ])
+  assert.deepEqual(states('repo-agents'), [
+    'claude:not-listed',
+    'codex:expected',
+    'cursor:not-listed',
+  ])
+  assert.deepEqual(states('app-claude'), [
+    'claude:expected',
+    'codex:not-listed',
+    'cursor:expected',
+  ])
+  assert.deepEqual(states('web-cursor'), [
+    'claude:not-listed',
+    'codex:not-listed',
+    'cursor:conditional',
+  ])
+  assert.deepEqual(states('web-claude'), [
+    'claude:conditional',
+    'codex:not-listed',
+    'cursor:not-listed',
+  ])
+  assert.match(
+    report.entries.find((entry) => entry.name === 'web-cursor')?.visibility[2]
+      .reason ?? '',
+    /apps\/web/,
+  )
+})
+
+test('explicit Codex and Claude settings mark disabled or manual copies', async (t) => {
+  const { base, home, project, skill, scan } = await fixture(t)
+  await skill(join(home, '.agents/skills'), 'off-in-codex')
+  // The configured path reaches the skill through a linked folder.
+  await symlink(home, join(base, 'home-alias'), 'dir')
+  const off = join(base, 'home-alias/.agents/skills/off-in-codex')
+  await skill(join(home, '.claude/skills'), 'deploy')
+  await skill(join(home, '.claude/skills'), 'manual')
+  await skill(join(home, '.claude/skills'), 'denied')
+  await mkdir(join(home, '.codex'))
+  await writeFile(
+    join(home, '.codex/config.toml'),
+    `model = "x"\n\n[[skills.config]]\npath = ${JSON.stringify(join(off, 'SKILL.md'))}\nenabled = false # off\n\n[[skills.config]]\npath = "/elsewhere/SKILL.md"\nenabled = true\n`,
+  )
+  await writeFile(
+    join(home, '.claude/settings.json'),
+    JSON.stringify({
+      skillOverrides: { deploy: 'off', manual: 'name-only' },
+      permissions: { deny: ['Skill(denied)', 'Skill(weird:*)'] },
+    }),
+  )
+  await mkdir(join(project, '.claude'))
+  await writeFile(
+    join(project, '.claude/settings.local.json'),
+    JSON.stringify({ skillOverrides: { manual: 'user-invocable-only' } }),
+  )
+  const report = parseAuditReport(await scan({ projectPath: project }))
+  const claude = (name: string) =>
+    report.entries.find((entry) => entry.name === name)?.visibility[0]
+  assert.deepEqual(
+    report.entries.find((entry) => entry.name === 'off-in-codex')
+      ?.visibility[1],
+    {
+      harness: 'codex',
+      state: 'disabled',
+      reason: 'enabled = false in ~/.codex/config.toml',
+      note: '',
+    },
+  )
+  assert.equal(claude('deploy')?.state, 'disabled')
+  // Claude Code documents key-level precedence; object merging is not documented.
+  assert.match(
+    claude('deploy')?.reason ?? '',
+    /~\/\.claude\/settings\.json; a higher-precedence settings file also defines skillOverrides$/,
+  )
+  assert.equal(claude('manual')?.state, 'expected')
+  assert.match(
+    claude('manual')?.note ?? '',
+    /^Manual only \(skillOverrides in .*settings\.local\.json\)$/,
+  )
+  assert.match(claude('denied')?.note ?? '', /Skill\(denied\)/)
+  assert.deepEqual(
+    report.settings.map((source) => [source.harness, source.status]),
+    [
+      ['codex', 'read'],
+      ['claude', 'read'],
+      ['claude', 'missing'],
+      ['claude', 'partial'],
+    ],
+  )
+})
+
+test('Codex settings in an unsupported form are reported as not interpreted', () => {
+  assert.deepEqual(
+    codexDisabledPaths(
+      '[skills]\nconfig = [{ path = "/a/SKILL.md", enabled = false }]\n',
+    ),
+    { paths: [], unsupported: true },
+  )
+  assert.deepEqual(
+    codexDisabledPaths(
+      '[[skills.config]]\npath = \'/a/SKILL.md\'\nenabled = false\n[[skills.config]]\npath = "relative/SKILL.md"\nenabled = false\n',
+    ),
+    { paths: ['/a/SKILL.md'], unsupported: true },
+  )
+  assert.deepEqual(
+    codexDisabledPaths('[skills]\nmax_context_tokens = 4000\n'),
+    { paths: [], unsupported: false },
+  )
+})
+
+test('synced and nested category skills are interpreted without cleanup claims', async (t) => {
+  const { home, skill, scan } = await fixture(t)
+  await skill(join(home, '.claude/skills/synced'), 'pdf')
+  await skill(join(home, '.claude/skills/team'), 'review')
+  await skill(join(home, '.claude/skills'), 'synced-folder-skill')
+  const report = parseAuditReport(await scan())
+  const entry = (name: string) =>
+    report.entries.find((item) => item.name === name)
+  assert.equal(entry('pdf')?.synced, true)
+  assert.deepEqual(entry('pdf')?.visibility[0], {
+    harness: 'claude',
+    state: 'expected',
+    reason: 'Synced from claude.ai',
+    note: '',
+  })
+  assert.equal(entry('review')?.synced, false)
+  assert.equal(entry('review')?.visibility[0].state, 'unknown')
+  assert.equal(entry('review')?.visibility[2].state, 'expected')
+  assert.equal(entry('synced-folder-skill')?.visibility[0].state, 'expected')
+  const prompt = findingPrompt(report, {
+    kind: 'matching',
+    name: 'pdf',
+    entryIds: [entry('pdf')?.id ?? '', entry('review')?.id ?? ''],
+  })
+  assert.match(prompt, /Synced from claude\.ai: Claude Code manages this copy/)
+  assert.match(prompt, /should be changed on claude\.ai, not edited locally/)
+})
+
+test('Claude precedence orders enterprise, personal and project copies while Codex copies coexist', async (t) => {
+  const { base, home, project, skill, scan } = await fixture(t)
+  const managed = join(base, 'managed/.claude/skills')
+  await skill(managed, 'deploy', 'Enterprise')
+  await skill(join(home, '.claude/skills'), 'deploy', 'Personal')
+  await skill(join(project, '.claude/skills'), 'deploy', 'Project')
+  await skill(join(home, '.agents/skills'), 'review')
+  await skill(join(project, '.agents/skills'), 'review', 'Project review')
+  const report = parseAuditReport(
+    await scan(
+      { projectPath: project },
+      {
+        systemRoots: [
+          { path: managed, location: 'claude', label: 'Claude Code managed' },
+        ],
+      },
+    ),
+  )
+  const precedence = report.findings.find(
+    (finding) => finding.kind === 'claude-precedence',
+  )
+  assert.deepEqual(
+    precedence?.entryIds.map(
+      (id) =>
+        report.roots.find(
+          (root) =>
+            root.id === report.entries.find((entry) => entry.id === id)?.rootId,
+        )?.scope,
+    ),
+    ['system', 'user', 'project'],
+  )
+  const review = report.findings.find((finding) => finding.name === 'review')
+  assert.ok(review)
+  assert.deepEqual(
+    nameResolution(review, report.entries).map((item) => item.harness),
+    ['codex', 'cursor'],
+  )
+  assert.match(
+    nameResolution(review, report.entries)[0].note,
+    /doesn’t merge skills sharing a name/,
+  )
+})
+
+test('portability checks report independent metadata problems without rejecting the skill', async (t) => {
+  const { home, scan } = await fixture(t)
+  const directory = join(home, '.agents/skills/My Skill')
+  await mkdir(directory, { recursive: true })
+  await writeFile(
+    join(directory, 'SKILL.md'),
+    `---\nname: My Skill\ndescription: ${'d'.repeat(1100)}\n---\nBody\n`,
+  )
+  const other = join(home, '.cursor/skills/typed')
+  await mkdir(other, { recursive: true })
+  await writeFile(
+    join(other, 'SKILL.md'),
+    '---\nname: typed\ndescription: Typed fields\ncompatibility: 5\nmetadata:\n  version: 1\nallowed-tools:\n  - Read\n  - Bash\ndisable-model-invocation: yes\npaths: 3\n---\nBody\n',
+  )
+  const report = parseAuditReport(await scan())
+  const messages = (name: string) =>
+    report.issues
+      .filter(
+        (issue) =>
+          report.entries.find((entry) => entry.id === issue.entryId)?.name ===
+          name,
+      )
+      .map((issue) => `${issue.kind}: ${issue.message}`)
+  assert.equal(report.entries.length, 2)
+  assert.deepEqual(messages('My Skill'), [
+    'portability: Name uses characters other than lowercase letters, numbers and single inner hyphens. The Agent Skills format and Cursor require that form.',
+    'portability: Description is 1,100 characters; the Agent Skills format allows 1,024.',
+  ])
+  const typed = messages('typed')
+  assert.equal(typed.length, 4)
+  assert.ok(typed.some((message) => message.includes('compatibility')))
+  assert.ok(typed.some((message) => message.includes('metadata values')))
+  assert.ok(typed.some((message) => message.includes('“yes”')))
+  assert.ok(typed.some((message) => message.startsWith('portability: paths')))
+  assert.ok(!typed.some((message) => message.includes('allowed-tools')))
+  const entry = report.entries.find((item) => item.name === 'typed')
+  assert.match(entry?.visibility[2].note ?? '', /Manual only/)
+  assert.ok(report.roots.every((root) => root.status !== 'partial'))
+})
+
+test('missing explicit resources are reported without guessing from prose, code or variables', async (t) => {
+  const { home, scan } = await fixture(t)
+  const directory = join(home, '.agents/skills/linked')
+  await mkdir(join(directory, 'references'), { recursive: true })
+  await mkdir(join(directory, 'agents'))
+  await writeFile(join(directory, 'references/ok.md'), 'ok')
+  await writeFile(
+    join(directory, 'SKILL.md'),
+    [
+      '---',
+      'name: linked',
+      'description: Links',
+      '---',
+      'Read [the guide](references/guide.md) and [ok](references/ok.md#top).',
+      '![logo](assets/logo.png) [site](https://example.com) [anchor](#usage)',
+      'Run `[code](scripts/run.sh)` or scripts/missing.sh from prose.',
+      '[variable]({{root}}/x.md) [outside](../shared.md) [absolute](/etc/hosts)',
+      '```',
+      '[fenced](references/fenced.md)',
+      '```',
+      '[def]: references/defined.md',
+    ].join('\n'),
+  )
+  await writeFile(
+    join(directory, 'agents/openai.yaml'),
+    'interface:\n  icon_small: assets/icon.svg\n  icon_large: assets/icon.svg\npolicy:\n  allow_implicit_invocation: false\n',
+  )
+  const report = parseAuditReport(await scan())
+  assert.deepEqual(
+    report.issues.map((issue) => [issue.kind, issue.message]),
+    [
+      [
+        'missing-resource',
+        'Linked file “references/guide.md” was not found in this skill folder.',
+      ],
+      [
+        'missing-resource',
+        'Linked file “assets/logo.png” was not found in this skill folder.',
+      ],
+      [
+        'missing-resource',
+        'Linked file “references/defined.md” was not found in this skill folder.',
+      ],
+      [
+        'missing-resource',
+        'Icon “assets/icon.svg” named in agents/openai.yaml was not found.',
+      ],
+    ],
+  )
+  assert.equal(
+    report.entries[0].visibility[1].note,
+    'Explicit use only (agents/openai.yaml)',
+  )
+})
+
+test('a time limit during the nested-folder search returns a partial report', async (t) => {
+  const { project, skill, scan } = await fixture(t)
+  await skill(join(project, 'apps/web/.cursor/skills'), 'web')
+  const deadline = new AbortController()
+  t.mock.method(AbortSignal, 'timeout', () => deadline.signal)
+  const opendir = fs.opendir
+  const opening = t.mock.method(
+    fs,
+    'opendir',
+    async (...args: Parameters<typeof fs.opendir>) => {
+      deadline.abort(new DOMException('Timed out', 'TimeoutError'))
+      return opendir(...args)
+    },
+  )
+  syncBuiltinESMExports()
+  t.after(() => {
+    opening.mock.restore()
+    syncBuiltinESMExports()
+  })
+  const report = parseAuditReport(await scan({ projectPath: project }))
+  assert.equal(report.nestedSearch.status, 'partial')
+  assert.match(report.nestedSearch.message, /time limit/)
+  assert.ok(report.roots.every((root) => root.status !== 'scanned'))
+  assert.ok(report.issues.some((issue) => issue.message.includes('20-second')))
+})
+
+test('link extraction stays linear on hostile lines and ignores encoded traversal', () => {
+  const started = performance.now()
+  assert.deepEqual(linkedPaths('['.repeat(262_144)), [])
+  assert.deepEqual(linkedPaths(`[x${'](a'.repeat(87_000)}`), [])
+  assert.deepEqual(linkedPaths('`'.repeat(131_072)), [])
+  assert.ok(performance.now() - started < 2000)
+  assert.deepEqual(
+    linkedPaths(
+      '[a](..%5C..%5Cx) [b](%2E%2E/x) [c](references/a%20b.md "Title") [d](<assets/e f.png>)',
+    ),
+    ['references/a b.md', 'assets/e f.png'],
+  )
+})
+
+test('a time limit while reading a definition keeps its location incomplete', async (t) => {
+  const { home, skill, scan } = await fixture(t)
+  await skill(join(home, '.agents/skills'), 'only')
+  const deadline = new AbortController()
+  t.mock.method(AbortSignal, 'timeout', () => deadline.signal)
+  const openFile = fs.open
+  const opening = t.mock.method(
+    fs,
+    'open',
+    async (...args: Parameters<typeof fs.open>) => {
+      deadline.abort(new DOMException('Timed out', 'TimeoutError'))
+      return openFile(...args)
+    },
+  )
+  syncBuiltinESMExports()
+  t.after(() => {
+    opening.mock.restore()
+    syncBuiltinESMExports()
+  })
+  const report = parseAuditReport(await scan())
+  assert.equal(report.entries.length, 0)
+  const agents = report.roots.find((root) => root.location === 'agents')
+  assert.equal(agents?.status, 'partial')
+  assert.ok(
+    report.issues.some(
+      (issue) =>
+        issue.rootId === agents?.id && issue.message.includes('20-second'),
+    ),
+  )
+})
+
+test('skill checks stay within the report limits the page accepts', async (t) => {
+  const { home, scan } = await fixture(t)
+  const links = (count: number) =>
+    Array.from(
+      { length: count },
+      (_, index) => `[x](references/${index}.md)`,
+    ).join(' ')
+  for (let index = 0; index < 401; index++) {
+    const directory = join(home, '.agents/skills', `skill-${index}`)
+    await mkdir(directory, { recursive: true })
+    await writeFile(
+      join(directory, 'SKILL.md'),
+      `---\nname: skill-${index}\ndescription: Links\n---\n${links(index ? 10 : 15)}\n`,
+    )
+  }
+  const report = parseAuditReport(await scan())
+  const first = report.entries.find((entry) => entry.name === 'skill-0')
+  const firstChecks = report.issues.filter(
+    (issue) => issue.entryId === first?.id,
+  )
+  assert.equal(firstChecks.length, 11)
+  assert.equal(
+    firstChecks[10].message,
+    '5 more linked files were not found in this skill folder.',
+  )
+  assert.equal(
+    report.issues.filter((issue) => issue.kind === 'missing-resource').length,
+    4000,
+  )
+  assert.ok(
+    report.issues.some(
+      (issue) =>
+        issue.kind === 'limit' &&
+        /more skill checks.*not listed/.test(issue.message),
+    ),
+  )
+  assert.ok(report.roots.every((root) => root.status !== 'partial'))
 })
