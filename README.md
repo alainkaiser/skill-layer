@@ -44,7 +44,7 @@ Each scan is bounded to eight directory levels, 5,000 entries, 2,000 skill locat
 
 ## Development and packaging
 
-Use Node 24 or newer. Install dependencies with `npm install`. Copy `.env.example` to `.env.local`, fill in the Supabase project URL and publishable key, then run `npm run dev`. The origin for local development is `http://127.0.0.1:5173`. Configure the Supabase GitHub provider and its callback separately. Apply the reviewed SQL files in `supabase/migrations` in filename order to the intended project before using the library. Run each migration in one transaction. In the SQL Editor, wrap each file in `BEGIN;` and `COMMIT;`.
+Use Node 24. Install dependencies with `npm ci`. Copy `.env.example` to `.env.local`, fill in the development Supabase project URL and publishable key, then run `npm run dev`. The origin for local development is `http://127.0.0.1:5173`. Configure the Supabase GitHub provider and its callback separately. Apply the reviewed SQL files in `supabase/migrations` in filename order to a new project before using the library. Run each migration in one transaction. In the SQL Editor, wrap each file in `BEGIN;` and `COMMIT;`.
 
 `npm run build` builds the hosted React Router app and the separate local audit. `npm start` launches the audit on loopback. Use `npm start -- --port 4189 --no-open` to select a port and print its URL without opening a browser.
 
@@ -53,6 +53,20 @@ Use Node 24 or newer. Install dependencies with `npm install`. Copy `.env.exampl
 `npm run test:database` requires Docker and the `postgres:17-alpine` image. It creates a disposable database with no network access, applies both migrations as a non-superuser, and verifies permissions, account isolation, document validation, and overlapping saves. It removes the container and its temporary data afterward. This models Supabase's managed Auth schema permissions but does not replace verification against a hosted project. Run build and package checks sequentially because they share build outputs.
 
 For Vercel, select the React Router framework and Node 24. Configure `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SKILL_LAYER_ORIGIN` in the intended deployment environment. The origin must be the exact HTTPS host used to open the app, with no trailing slash. Add that origin's `/auth/callback` URL to Supabase's redirect allowlist. GitHub's OAuth callback remains `https://<project-ref>.supabase.co/auth/v1/callback`. Keep preview deployments protected, verify login and persistence on the selected host, then repeat those checks on the final production host before release. `npm start` is the local audit launcher, not the hosted server.
+
+### Deployment environments
+
+| Git branch | Vercel environment | Application origin | Supabase project |
+| --- | --- | --- | --- |
+| `develop` | Preview | `https://skill-layer-git-develop-webdigi.vercel.app` | `skill-layer-dev` (`gizvbwvadejifxbpcsfl`) |
+| `main` | Production | `https://skill-layer-five.vercel.app` | `skill-layer-prod` (`cgrrvzncfxnruooadlnw`) |
+| Local checkout | Development | `http://127.0.0.1:5173` | `skill-layer-dev` |
+
+The Vercel Git integration deploys only `main` and `develop`. Use the stable origins above for sign-in; each deployment's generated URL is not an allowed application origin. Preview and local configuration use the development project's publishable key. Production has its own key and GitHub OAuth application. Accounts and libraries are separate between the two projects.
+
+GitHub's Check workflow runs formatting, types, tests, builds, database migrations/isolation/concurrency, and installed-package verification. Vercel runs `check:build` before serving a deployment. Formatting runs against the Git checkout in GitHub because Vercel rewrites its configuration and creates build metadata before invoking the build command. Both paths share the same type, test, and build commands.
+
+Develop changes on `develop`, verify that environment and its Check workflow, then merge into `main` to release. Database migrations remain an explicit release step: verify new migrations on development first, then apply compatible migrations to production before releasing code that needs them. Never point previews or local development at production. Schema files already applied through the SQL Editor must not be replayed blindly; SQL Editor execution does not populate Supabase CLI migration history.
 
 `npm pack` creates a local package for the audit. It can be tried with `npx --package /absolute/path/skill-layer-0.1.0.tgz skill-layer`. The package has **not been published**. The hosted app has not been deployed by these commands.
 

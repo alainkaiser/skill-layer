@@ -10,7 +10,8 @@
     "build:server": "node scripts/clean-server-build.mjs && tsc -p tsconfig.server.json",
     "build": "npm run build:server && react-router build && npm run build:audit",
     "test": "npm run build:server && node scripts/run-tests.mjs",
-    "check": "biome check . && react-router typegen && tsc && npm test && react-router build && npm run test:hosted && npm run build:audit",
+    "check": "biome check . && npm run check:build",
+    "check:build": "react-router typegen && tsc && npm test && react-router build && npm run test:hosted && npm run build:audit",
     "check:package": "node scripts/verify-package.mjs",
     "fix": "biome check --write .",
     "prepack": "npm run build",
@@ -19,7 +20,7 @@
     "test:database": "node scripts/verify-hosted-database.mjs"
   },
   "engines": {
-    "node": ">=24.0.0"
+    "node": "24.x"
   },
   "dependencies": {
     "isbot": "5.2.2",
