@@ -6,6 +6,7 @@ import {
   skillCheckKinds,
   type Visibility,
 } from './audit.js'
+import { visibleTo } from './harnesses.js'
 
 export function isSkillCheck(issue: AuditIssue) {
   return (skillCheckKinds as readonly string[]).includes(issue.kind)
@@ -30,6 +31,11 @@ export function discoveryCounts(report: AuditReport) {
     }
     return {
       harness: harness as Harness,
+      skills: new Set(
+        report.entries
+          .filter((entry) => visibleTo(entry, harness))
+          .map((entry) => entry.name.toLowerCase()),
+      ).size,
       counts: discoveryStates
         .filter((state) => counts.get(state))
         .map((state) => ({ state, count: counts.get(state) ?? 0 })),

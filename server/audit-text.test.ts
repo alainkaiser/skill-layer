@@ -31,6 +31,7 @@ test('terminal report names conflicting copies, their readers and tool behavior'
   const text = formatAuditReport(report, { home: base })
   assert.match(text, /^Skill Layer audit · 1 skill name to review\n/)
   assert.match(text, /4 skill locations · user folders only/)
+  assert.match(text, /Cursor +2 skills expected · 4 expected locations\n/)
   assert.match(
     text,
     /Different definitions \(1\)\n {2}deploy\n {4}~\/\.agents\/skills\/deploy\/SKILL\.md\n {6}read by Codex, Cursor\n {4}~\/\.claude\/skills\/deploy\/SKILL\.md\n {6}read by Claude Code, Cursor\n {4}Cursor: 2 copies may be found/,

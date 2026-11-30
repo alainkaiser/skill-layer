@@ -63,10 +63,16 @@ export function formatAuditReport(
   const width = Math.max(
     ...Object.values(harnessNames).map((name) => name.length),
   )
-  for (const { harness, counts } of discoveryCounts(report))
+  for (const { harness, skills, counts } of discoveryCounts(report)) {
+    const locations = counts.reduce((sum, { count }) => sum + count, 0)
     lines.push(
-      `  ${harnessNames[harness].padEnd(width)}  ${counts.map(({ state, count }) => `${count} ${state}`).join(' · ') || 'no locations found'}`,
+      `  ${harnessNames[harness].padEnd(width)}  ${
+        locations
+          ? `${plural(skills, 'skill')} expected · ${counts.map(({ state, count }) => `${count} ${state}`).join(' · ')} ${locations === 1 ? 'location' : 'locations'}`
+          : 'no locations found'
+      }`,
     )
+  }
   for (const kind of reviewKinds) {
     const findings = report.findings.filter((item) => item.kind === kind)
     if (!findings.length) continue

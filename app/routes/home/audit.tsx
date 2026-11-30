@@ -92,23 +92,17 @@ function Findings({
 }
 
 function ByTool({ report }: { report: AuditReport }) {
-  const names = (harness: Harness) =>
-    new Set(
-      report.entries
-        .filter((entry) => visibleTo(entry, harness))
-        .map((entry) => entry.name.toLowerCase()),
-    ).size
   return (
     <dl className="mt-6 grid gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-3">
-      {discoveryCounts(report).map(({ harness, counts }) => (
+      {discoveryCounts(report).map(({ harness, skills, counts }) => (
         <div key={harness} className="bg-background px-4 py-3">
           <dt className="font-medium">{harnessNames[harness]}</dt>
           <dd className="mt-0.5">
             <span className="font-semibold text-xl tabular-nums tracking-tight">
-              {names(harness)}
+              {skills}
             </span>{' '}
             <span className="text-muted-foreground">
-              {names(harness) === 1 ? 'skill' : 'skills'} expected
+              {skills === 1 ? 'skill' : 'skills'} expected
             </span>
             <span className="mt-0.5 block text-muted-foreground text-xs tabular-nums">
               {counts.length
