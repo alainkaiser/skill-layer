@@ -187,7 +187,10 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       ])
       return Response.json(
         parseResolvedSource(
-          await resolveSkills(input.reference.trim(), { signal }),
+          await resolveSkills(input.reference.trim(), {
+            signal,
+            token: process.env.GITHUB_TOKEN || undefined,
+          }),
         ),
       )
     }

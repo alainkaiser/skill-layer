@@ -169,6 +169,7 @@ function slug(name: string): string {
 export function createSkillsResolver(
   fetcher: typeof fetch,
   timeoutMs = limits.timeoutMs,
+  token?: string,
 ) {
   return async (
     reference: string,
@@ -181,7 +182,7 @@ export function createSkillsResolver(
       AbortSignal.timeout(timeoutMs),
       ...(options.signal ? [options.signal] : []),
     ])
-    const reader = githubReader(fetcher, signal)
+    const reader = githubReader(fetcher, signal, token)
     try {
       const base = `https://api.github.com/repos/${source.owner}/${source.repo}`
       const repository = await reader.json(base)
@@ -284,7 +285,13 @@ export function createSkillsResolver(
 
 export async function resolveSkills(
   reference: string,
-  options?: { signal?: AbortSignal },
+  { signal, token }: { signal?: AbortSignal; token?: string } = {},
 ): Promise<ResolvedSource> {
-  return createSkillsResolver(fetch)(reference, options)
+  return createSkillsResolver(
+    fetch,
+    limits.timeoutMs,
+    token,
+  )(reference, {
+    signal,
+  })
 }

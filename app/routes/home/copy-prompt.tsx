@@ -49,7 +49,7 @@ export function CopyPrompt({ prompt }: { prompt: () => string }) {
             value={fallback}
             rows={8}
             spellCheck={false}
-            className="focus-ring w-full resize-y rounded-md border border-control-border bg-muted/40 p-3 font-mono text-base sm:text-xs"
+            className="focus-ring w-full resize-none rounded-md border border-control-border bg-muted/40 p-3 font-mono text-base sm:text-xs"
           />
         </div>
       )}

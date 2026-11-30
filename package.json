@@ -4,7 +4,6 @@
   "type": "module",
   "scripts": {
     "dev": "node --env-file-if-exists=.env.local node_modules/@react-router/dev/bin.cjs dev --host 127.0.0.1 --port 5173 --strictPort",
-    "dev:auth": "node --env-file=.env.local prototypes/auth/live/server.mjs",
     "dev:ui": "react-router dev",
     "start": "node dist/server/cli.js",
     "build:server": "node scripts/clean-server-build.mjs && tsc -p tsconfig.server.json",
@@ -20,7 +19,7 @@
     "test:database": "node scripts/verify-hosted-database.mjs"
   },
   "engines": {
-    "node": "24.x"
+    "node": "^22.13.0 || ^24.0.0 || ^26.0.0"
   },
   "dependencies": {
     "isbot": "5.2.2",
@@ -57,7 +56,16 @@
     "type": "git",
     "url": "git+https://github.com/alainkaiser/skill-layer.git"
   },
-  "description": "A hosted skill reference library with a separate local audit.",
+  "description": "See which agent skills Claude Code, Codex and Cursor can find on your machine: a read-only local audit with folder comparison and fix prompts.",
+  "keywords": [
+    "agent-skills",
+    "skills",
+    "claude-code",
+    "codex",
+    "cursor",
+    "audit",
+    "cli"
+  ],
   "bin": {
     "skill-layer": "dist/server/cli.js"
   },

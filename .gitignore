@@ -8,3 +8,9 @@ build/
 .DS_Store
 dist/
 *.tgz
+.impeccable/
+.agents/skills/impeccable/
+.claude/skills/impeccable/
+.claude/agents/impeccable-*
+.cursor/skills/impeccable/
+.cursor/agents/impeccable-*

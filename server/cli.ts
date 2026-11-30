@@ -1,23 +1,62 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process'
-import { realpathSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { parseArgs } from 'node:util'
+import { parseArgs, styleText } from 'node:util'
+import { auditSkills } from './audit.js'
+import { formatAuditReport } from './audit-text.js'
+import { hasCode } from './errors.js'
 import { startServer } from './http.js'
 
 const help = `Skill Layer local audit
 
-Usage: skill-layer [--port PORT] [--no-open]
+Usage:
+  skill-layer [--port PORT] [--no-open]
+      Open the interactive audit in your browser.
+  skill-layer audit [--project PATH | --user-only] [--json]
+      Print the audit in the terminal.
 
-  --port PORT  Listen on 127.0.0.1 (default: PORT or 0, an available port)
-  --no-open    Print the URL without opening a browser
-  --help       Show this help without starting the app
+Options:
+  --port PORT     Listen on 127.0.0.1 (default: PORT or an available port)
+  --no-open       Print the URL without opening a browser
+  --project PATH  Project folder to include (default: the current folder,
+                  unless it is your home folder)
+  --user-only     Check only your user and system skill folders
+  --json          Print the complete report as JSON
+  -v, --version   Show the version
+  -h, --help      Show this help
+
+Skill Layer only reads skill folders. It never installs, edits or removes skills.
 `
+
+const commandOptions = {
+  open: new Set(['port', 'no-open']),
+  audit: new Set(['project', 'user-only', 'json']),
+}
 
 function portNumber(value: string): number {
   if (!/^\d+$/.test(value) || Number(value) > 65_535)
     throw new Error('Port must be an integer between 0 and 65535.')
   return Number(value)
+}
+
+function version(): string {
+  const manifest: unknown = JSON.parse(
+    readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
+  )
+  return manifest &&
+    typeof manifest === 'object' &&
+    'version' in manifest &&
+    typeof manifest.version === 'string'
+    ? manifest.version
+    : 'unknown'
+}
+
+function defaultProject(cwd: string): string | undefined {
+  const folder = realpathSync(cwd)
+  return folder === realpathSync(homedir()) ? undefined : folder
 }
 
 async function openBrowser(url: string) {
@@ -48,24 +87,52 @@ async function openBrowser(url: string) {
   })
 }
 
-export async function main(args: string[] = process.argv.slice(2)) {
-  const { values } = parseArgs({
-    args,
-    options: {
-      port: { type: 'string' },
-      'no-open': { type: 'boolean', default: false },
-      help: { type: 'boolean', short: 'h', default: false },
-    },
-    strict: true,
-    allowPositionals: false,
-  })
-  if (values.help) {
-    process.stdout.write(help)
-    return
-  }
+async function printAudit(values: {
+  project?: string
+  'user-only': boolean
+  json: boolean
+}) {
+  if (values.project !== undefined && values['user-only'])
+    throw new Error('Use either --project or --user-only, not both.')
+  const projectPath = values['user-only']
+    ? undefined
+    : values.project === undefined
+      ? defaultProject(process.cwd())
+      : values.project.startsWith('~/')
+        ? values.project
+        : resolve(values.project)
+  const report = await auditSkills(projectPath ? { projectPath } : {})
+  process.stdout.write(
+    values.json
+      ? `${JSON.stringify(report, null, 2)}\n`
+      : formatAuditReport(report, {
+          home: realpathSync(homedir()),
+          style: (format, text) =>
+            styleText(format, text, { stream: process.stdout }),
+        }),
+  )
+}
+
+async function openAudit(values: { port?: string; 'no-open': boolean }) {
+  const fromEnvironment = values.port === undefined && !!process.env.PORT
   const port = portNumber(values.port ?? process.env.PORT ?? '0')
   const staticDir = fileURLToPath(new URL('../../build/audit', import.meta.url))
-  const app = await startServer({ staticDir, port })
+  let app: Awaited<ReturnType<typeof startServer>>
+  try {
+    app = await startServer({
+      staticDir,
+      port,
+      defaultProject: defaultProject(process.cwd()),
+    })
+  } catch (error) {
+    if (hasCode(error, 'EADDRINUSE'))
+      throw new Error(
+        fromEnvironment
+          ? `Port ${port} from the PORT environment variable is already in use. Unset PORT or pass --port.`
+          : `Port ${port} is already in use. Choose another with --port, or leave it out to use a free port.`,
+      )
+    throw error
+  }
   let shuttingDown = false
   const shutdownSignals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
   if (process.platform === 'win32') shutdownSignals.push('SIGBREAK')
@@ -85,7 +152,7 @@ export async function main(args: string[] = process.argv.slice(2)) {
       })
   }
   for (const signal of shutdownSignals) process.on(signal, shutdown)
-  process.stdout.write(`Skill Layer: ${app.url}\n`)
+  process.stdout.write(`Skill Layer: ${app.url}\nPress Ctrl+C to stop.\n`)
   if (!values['no-open']) {
     try {
       await openBrowser(app.url)
@@ -95,6 +162,46 @@ export async function main(args: string[] = process.argv.slice(2)) {
       )
     }
   }
+}
+
+export async function main(args: string[] = process.argv.slice(2)) {
+  const { values, positionals, tokens } = parseArgs({
+    args,
+    options: {
+      port: { type: 'string' },
+      'no-open': { type: 'boolean', default: false },
+      project: { type: 'string' },
+      'user-only': { type: 'boolean', default: false },
+      json: { type: 'boolean', default: false },
+      version: { type: 'boolean', short: 'v', default: false },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+    strict: true,
+    allowPositionals: true,
+    tokens: true,
+  })
+  if (values.help) {
+    process.stdout.write(help)
+    return
+  }
+  if (values.version) {
+    process.stdout.write(`${version()}\n`)
+    return
+  }
+  if (positionals.length > 1 || (positionals[0] && positionals[0] !== 'audit'))
+    throw new Error(
+      `Unknown command '${positionals.join(' ')}'. Run skill-layer --help.`,
+    )
+  const command = positionals[0] === 'audit' ? 'audit' : 'open'
+  for (const token of tokens)
+    if (token.kind === 'option' && !commandOptions[command].has(token.name))
+      throw new Error(
+        command === 'audit'
+          ? `--${token.name} applies to the browser audit, not skill-layer audit.`
+          : `--${token.name} applies to skill-layer audit.`,
+      )
+  if (command === 'audit') await printAudit(values)
+  else await openAudit(values)
 }
 
 if (

@@ -2,6 +2,7 @@ import { Check, Copy, Terminal, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Button } from '~/components/ui/button'
 import { Dialog, DialogContent } from '~/components/ui/dialog'
+import { Path } from '~/components/ui/path'
 import type { Skill } from '~/data/library'
 import { skillCommands, skillNameCollisions } from '~/lib/commands'
 
@@ -34,9 +35,10 @@ export function CommandsDialog({
       await navigator.clipboard.writeText(text)
       setCopied(text)
       setError('')
+      setTimeout(() => setCopied(''), 2000)
     } catch {
       setError(
-        'Clipboard access is unavailable. Select and copy the commands above.',
+        'Clipboard access is unavailable. The commands are selected above; copy them with your keyboard.',
       )
       codeRef.current?.focus()
       codeRef.current?.select()
@@ -84,6 +86,38 @@ export function CommandsDialog({
       >
         <div className="space-y-5">
           <section
+            aria-label="Install commands"
+            data-copied={copied === text && text ? '' : undefined}
+            className="overflow-hidden rounded-lg border border-border bg-code transition-[background-color,border-color] duration-500 data-copied:border-primary/30 data-copied:bg-accent motion-reduce:transition-none"
+          >
+            <div className="flex items-center gap-2 border-border border-b px-3 py-2 text-muted-foreground text-xs">
+              <Terminal className="size-3.5" aria-hidden="true" />
+              {commands.length
+                ? `${commands.length} ${commands.length === 1 ? 'command' : 'commands'} · project installation`
+                : 'Project installation'}
+            </div>
+            {text ? (
+              <textarea
+                ref={codeRef}
+                aria-label="Install commands"
+                name="commands"
+                readOnly
+                spellCheck={false}
+                rows={text.split('\n').length + 1}
+                value={text}
+                className="wrap-anywhere block min-h-20 w-full resize-none whitespace-pre-wrap border-0 bg-transparent p-4 font-mono text-base leading-6 outline-hidden [field-sizing:content] focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid focus-visible:-outline-offset-2 sm:text-[0.8125rem] sm:leading-5"
+              />
+            ) : (
+              <p className="field-copy p-4 text-muted-foreground">
+                {collisions.length
+                  ? 'Resolve the conflicting skills above.'
+                  : scope.kind === 'collection'
+                    ? 'No skills left in these commands.'
+                    : 'Select skills to prepare commands.'}
+              </p>
+            )}
+          </section>
+          <section
             aria-label={
               scope.kind === 'collection'
                 ? 'Collection skills'
@@ -119,13 +153,13 @@ export function CommandsDialog({
                     <p className="field-copy break-words font-medium">
                       {skill.title}
                     </p>
-                    <p className="break-all font-mono text-muted-foreground text-xs">
-                      {skill.source}
+                    <p className="wrap-anywhere font-mono text-muted-foreground text-xs">
+                      <Path value={skill.source} />
                     </p>
                     {conflictingNames.has(skill.id) && (
                       <p className="field-copy w-full text-destructive">
                         Conflicting install name:{' '}
-                        <code className="break-all font-mono">
+                        <code className="wrap-anywhere font-mono">
                           {conflictingNames.get(skill.id)}
                         </code>
                       </p>
@@ -154,39 +188,6 @@ export function CommandsDialog({
                 {scope.kind === 'collection'
                   ? 'No skills left in these commands. Close and reopen collection commands to start again.'
                   : 'Your selection is empty. Add skills from the library.'}
-              </p>
-            )}
-          </section>
-
-          <section
-            aria-label="Install commands"
-            className="overflow-hidden rounded-lg border border-border bg-code"
-          >
-            <div className="flex items-center gap-2 border-border border-b px-3 py-2 text-muted-foreground text-xs">
-              <Terminal className="size-3.5" aria-hidden="true" />
-              {commands.length
-                ? `${commands.length} ${commands.length === 1 ? 'command' : 'commands'} · project installation`
-                : 'Project installation'}
-            </div>
-            {text ? (
-              <textarea
-                ref={codeRef}
-                aria-label="Install commands"
-                name="commands"
-                readOnly
-                spellCheck={false}
-                wrap="off"
-                rows={text.split('\n').length + 1}
-                value={text}
-                className="block min-h-20 w-full resize-none border-0 bg-transparent p-4 font-mono text-base leading-5 outline-hidden focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid focus-visible:-outline-offset-2 sm:text-[0.8125rem]"
-              />
-            ) : (
-              <p className="field-copy p-4 text-muted-foreground">
-                {collisions.length
-                  ? 'Resolve the conflicting skills above.'
-                  : scope.kind === 'collection'
-                    ? 'No skills left in these commands.'
-                    : 'Select skills to prepare commands.'}
               </p>
             )}
           </section>

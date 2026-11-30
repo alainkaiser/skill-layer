@@ -1,8 +1,10 @@
-import { Check, Copy } from 'lucide-react'
+import { Check, ChevronRight, Copy, Link } from 'lucide-react'
 import { type RefObject, useId, useMemo, useRef, useState } from 'react'
 import { Button } from '~/components/ui/button'
 import { Dialog, DialogContent } from '~/components/ui/dialog'
+import { Path } from '~/components/ui/path'
 import type { Collection, Skill } from '~/data/library'
+import { collectionLink } from '../../../shared/collection-link'
 import { shareCollection } from '../../../shared/collection-sharing'
 
 export function ShareCollectionDialog({
@@ -16,7 +18,7 @@ export function ShareCollectionDialog({
   finalFocus: RefObject<HTMLButtonElement | null>
   onClose: () => void
 }) {
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState<'link' | 'data' | null>(null)
   const [copyError, setCopyError] = useState('')
   const dataRef = useRef<HTMLTextAreaElement>(null)
   const detailsRef = useRef<HTMLDetailsElement>(null)
@@ -37,12 +39,27 @@ export function ShareCollectionDialog({
   const members = skills.filter((skill) =>
     skill.collections.includes(collection.id),
   )
-  async function copy() {
+  async function copy(kind: 'link' | 'data') {
     try {
-      await navigator.clipboard.writeText(payload.text)
-      setCopied(true)
+      if (kind === 'link' && typeof ClipboardItem !== 'undefined')
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/plain': collectionLink(
+              window.location.origin,
+              payload.text,
+            ).then((link) => new Blob([link], { type: 'text/plain' })),
+          }),
+        ])
+      else
+        await navigator.clipboard.writeText(
+          kind === 'link'
+            ? await collectionLink(window.location.origin, payload.text)
+            : payload.text,
+        )
+      setCopied(kind)
       setCopyError('')
     } catch {
+      setCopied(null)
       setCopyError(
         'Clipboard access is unavailable. Copy the selected collection data below.',
       )
@@ -60,7 +77,7 @@ export function ShareCollectionDialog({
     >
       <DialogContent
         title="Share collection"
-        description="Send a copy to someone using Skill Layer. They can preview it before adding it to their library."
+        description="Send a link to someone using Skill Layer. They preview the collection before adding a copy to their library."
         finalFocus={finalFocus}
         footer={
           <div className="flex flex-wrap justify-end gap-3">
@@ -69,14 +86,32 @@ export function ShareCollectionDialog({
                 {copyError}
               </p>
             )}
-            <Button variant="primary" disabled={!payload.text} onClick={copy}>
-              {copied ? (
+            <Button
+              variant="ghost"
+              disabled={!payload.text}
+              onClick={() => copy('data')}
+            >
+              {copied === 'data' ? (
                 <Check aria-hidden="true" />
               ) : (
                 <Copy aria-hidden="true" />
               )}
               <span aria-live="polite">
-                {copied ? 'Copied' : 'Copy collection'}
+                {copied === 'data' ? 'Copied' : 'Copy as text'}
+              </span>
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!payload.text}
+              onClick={() => copy('link')}
+            >
+              {copied === 'link' ? (
+                <Check aria-hidden="true" />
+              ) : (
+                <Link aria-hidden="true" />
+              )}
+              <span aria-live="polite">
+                {copied === 'link' ? 'Link copied' : 'Copy link'}
               </span>
             </Button>
           </div>
@@ -95,14 +130,14 @@ export function ShareCollectionDialog({
                 <p className="field-copy break-words font-medium">
                   {skill.title}
                 </p>
-                <p className="break-all font-mono text-muted-foreground text-sm sm:text-xs">
-                  {skill.source}
+                <p className="wrap-anywhere font-mono text-muted-foreground text-sm sm:text-xs">
+                  <Path value={skill.source} />
                 </p>
               </li>
             ))}
           </ul>
           <p className="field-copy text-muted-foreground">
-            Only this collection’s name and skill references are included.
+            The link carries only this collection’s name and skill references.
             Changes won’t sync, and nothing is installed.
           </p>
           {payload.error ? (
@@ -110,8 +145,12 @@ export function ShareCollectionDialog({
               {payload.error}
             </p>
           ) : (
-            <details ref={detailsRef}>
-              <summary className="touch-target focus-ring cursor-pointer rounded-sm text-muted-foreground hover:text-foreground">
+            <details ref={detailsRef} className="group/data">
+              <summary className="touch-target focus-ring flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-sm text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-4 transition-transform duration-150 group-open/data:rotate-90 motion-reduce:transition-none"
+                />
                 Collection data
               </summary>
               <label htmlFor={dataId} className="sr-only">
@@ -125,7 +164,7 @@ export function ShareCollectionDialog({
                 value={payload.text}
                 rows={6}
                 spellCheck={false}
-                className="focus-ring mt-2 w-full resize-y rounded-md border border-control-border bg-muted/40 p-3 font-mono text-base sm:text-xs"
+                className="focus-ring mt-2 w-full resize-none rounded-md border border-control-border bg-muted/40 p-3 font-mono text-base sm:text-xs"
               />
             </details>
           )}

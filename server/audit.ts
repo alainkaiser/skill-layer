@@ -137,13 +137,15 @@ function inside(parent: string, child: string) {
   )
 }
 
-// Claude Code documents enterprise over personal over project for one folder name.
+// Claude Code documents enterprise over personal over project for one folder
+// name, and local skills over skills synced from claude.ai.
 const claudeTier: Partial<Record<AuditRoot['scope'], number>> = {
   system: 0,
   user: 1,
   project: 2,
   parent: 2,
 }
+const syncedTier = 3
 
 function findingsFor(
   skills: (ReadSkill & { id: string })[],
@@ -173,17 +175,21 @@ function findingsFor(
   const direct = skills.filter((entry) => {
     const root = rootById.get(entry.rootId)
     return (
-      root?.location === 'claude' &&
-      claudeTier[root.scope] !== undefined &&
-      entry.depth === 1 &&
-      entry.directoryName.toLowerCase() !== 'synced'
+      entry.synced ||
+      (root?.location === 'claude' &&
+        claudeTier[root.scope] !== undefined &&
+        entry.depth === 1 &&
+        entry.directoryName.toLowerCase() !== 'synced')
     )
   })
   for (const group of groupBy(direct, (entry) =>
     entry.directoryName.toLowerCase(),
   )) {
     const tier = (entry: ReadSkill) =>
-      claudeTier[rootById.get(entry.rootId)?.scope ?? 'nested'] ?? 3
+      entry.synced
+        ? syncedTier
+        : (claudeTier[rootById.get(entry.rootId)?.scope ?? 'nested'] ??
+          syncedTier)
     const ordered = [...group].sort((a, b) => tier(a) - tier(b))
     if (
       ordered.some((first) =>
@@ -452,7 +458,7 @@ export async function auditSkills(
         synced:
           root.scope === 'user' &&
           root.location === 'claude' &&
-          segments.length === 2 &&
+          segments.length >= 2 &&
           segments[0] === 'synced',
         identity: file.identity,
         digest: createHash('sha256').update(bytes).digest('hex'),

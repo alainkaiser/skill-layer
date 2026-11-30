@@ -90,6 +90,24 @@ export async function importCollection(
   return { library, result }
 }
 
+export async function auditDefaults(signal: AbortSignal) {
+  const response = await checkedResponse(
+    await fetch('/api/audit/defaults', {
+      headers: { 'X-Skill-Layer': '1' },
+      signal,
+    }),
+  )
+  const body: unknown = await response.json()
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    !('projectPath' in body) ||
+    (body.projectPath !== null && typeof body.projectPath !== 'string')
+  )
+    throw new Error('The local server returned invalid audit defaults.')
+  return body.projectPath
+}
+
 export async function scanLocalSkills(
   projectPath: string,
   signal: AbortSignal,

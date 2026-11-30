@@ -105,7 +105,7 @@ try {
     ['exec', '--prefix', install, '--offline', '--', 'skill-layer', '--help'],
     { cwd: scratch },
   )
-  assert.match(help.stdout, /Usage: skill-layer/)
+  assert.match(help.stdout, /skill-layer audit \[--project PATH/)
   const installedPackage = join(install, 'node_modules/skill-layer')
   const installedManifest = JSON.parse(
     await readFile(join(installedPackage, 'package.json'), 'utf8'),
@@ -128,6 +128,26 @@ try {
     'SIL OPEN FONT LICENSE',
   ])
     assert.ok(fontNotices.includes(name), `font notice for ${name}`)
+  const busy = (await import('node:net')).createServer()
+  await new Promise((resolve) => busy.listen(0, '127.0.0.1', resolve))
+  const busyPort = String(busy.address().port)
+  const installedBin = join(
+    install,
+    'node_modules/skill-layer/dist/server/cli.js',
+  )
+  await assert.rejects(
+    run(process.execPath, [installedBin, '--port', busyPort, '--no-open'], {
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+    }),
+    /Port \d+ is already in use\. Choose another with --port/,
+  )
+  await assert.rejects(
+    run(process.execPath, [installedBin, '--no-open'], {
+      env: { ...process.env, HOME: home, USERPROFILE: home, PORT: busyPort },
+    }),
+    /from the PORT environment variable is already in use/,
+  )
+  await new Promise((resolve) => busy.close(resolve))
   const url = await start()
   const page = await fetch(url)
   assert.equal(page.status, 200)
@@ -165,6 +185,27 @@ try {
       '---\nname: tool\ndescription: Test\n---\nSame\n',
     )
   }
+  const terminal = await run(
+    npm,
+    [
+      'exec',
+      '--prefix',
+      install,
+      '--offline',
+      '--',
+      'skill-layer',
+      'audit',
+      '--user-only',
+      '--json',
+    ],
+    { cwd: scratch, env: { ...process.env, HOME: home, USERPROFILE: home } },
+  )
+  assert.ok(
+    JSON.parse(terminal.stdout).findings.some(
+      (item) => item.kind === 'matching',
+    ),
+    'terminal audit reports the matching fixture',
+  )
   const audit = await api(url, '/api/audit', 'POST', {})
   const finding = audit.findings.find((item) => item.kind === 'matching')
   assert.ok(finding, 'matching local audit fixture')
@@ -194,7 +235,7 @@ try {
   )
   await stop()
   process.stdout.write(
-    'Packaged npm bin, notices, client assets, loopback protection, audit and comparison passed.\n',
+    'Packaged npm bin, notices, client assets, loopback protection, terminal audit, browser audit and comparison passed.\n',
   )
 } finally {
   await stop()

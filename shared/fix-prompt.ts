@@ -160,7 +160,7 @@ export function findingPrompt(
     )
   else if (finding.kind === 'claude-precedence')
     lines.push(
-      'Claude Code documents enterprise over personal over project for skills sharing a folder name. Locations are listed in that documented order; the first is expected to run as /name.',
+      'Claude Code documents enterprise over personal over project for skills sharing a folder name, and local skills over skills synced from claude.ai. Locations are listed in that documented order; the first is expected to run as /name.',
     )
   lines.push('', 'Locations:')
   entries.forEach((entry, index) => {

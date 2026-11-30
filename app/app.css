@@ -21,6 +21,8 @@
   --color-ring: #3b7396;
   --color-destructive: #b53b32;
   --color-code: #f7f6f1;
+  --color-caution: #f2c66d;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @layer base {
@@ -32,6 +34,27 @@
   button:not(:disabled),
   [role="checkbox"]:not([data-disabled]) {
     cursor: pointer;
+  }
+
+  html {
+    scrollbar-color: color-mix(
+        in srgb,
+        var(--color-foreground) 22%,
+        transparent
+      )
+      transparent;
+  }
+
+  fieldset {
+    min-inline-size: 0;
+  }
+
+  textarea {
+    scrollbar-width: thin;
+  }
+
+  input[type="search"]::-webkit-search-cancel-button {
+    appearance: none;
   }
 
   h1,
@@ -69,10 +92,97 @@
   }
 }
 
+@utility scroll-area {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+@utility dialog-position {
+  top: max(1rem, 8dvh);
+  max-height: calc(100dvh - max(2rem, 16dvh));
+}
+
 @utility field-copy {
   @apply text-base leading-6 sm:text-sm sm:leading-5;
 }
 
 @utility library-container {
   @apply w-full max-w-6xl px-5 sm:px-8 lg:px-10;
+}
+
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    .check-pop {
+      animation: check-pop 180ms var(--ease-out-expo);
+    }
+    .selection-rise {
+      animation: selection-rise 260ms var(--ease-out-expo);
+    }
+    .row-arrive {
+      animation: row-arrive 1800ms ease-out;
+    }
+    .welcome-rise {
+      animation: welcome-rise 700ms var(--ease-out-expo) both;
+    }
+    .welcome-row {
+      animation: welcome-select 360ms var(--ease-out-expo) both;
+      animation-delay: calc(650ms + var(--row) * 220ms);
+    }
+    .welcome-check {
+      animation: welcome-check 360ms var(--ease-out-expo) both;
+      animation-delay: calc(650ms + var(--row) * 220ms);
+    }
+    .welcome-command {
+      animation: welcome-reveal 600ms var(--ease-out-expo) both;
+      animation-delay: 1400ms;
+    }
+  }
+}
+
+@keyframes check-pop {
+  from {
+    scale: 0.6;
+    opacity: 0.4;
+  }
+}
+
+@keyframes selection-rise {
+  from {
+    translate: 0 100%;
+  }
+}
+
+@keyframes row-arrive {
+  from {
+    background-color: color-mix(in srgb, var(--color-ring) 22%, white);
+  }
+}
+
+@keyframes welcome-rise {
+  from {
+    opacity: 0.4;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes welcome-select {
+  from {
+    background-color: var(--color-background);
+  }
+}
+
+@keyframes welcome-check {
+  from {
+    background-color: var(--color-background);
+    box-shadow: inset 0 0 0 1px var(--color-control-border);
+    color: transparent;
+  }
+}
+
+@keyframes welcome-reveal {
+  from {
+    opacity: 0.25;
+    filter: blur(2px);
+  }
 }

@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!.agents/skills", "!.claude/skills"]
+    "includes": ["**", "!.agents/skills", "!.claude/skills", "!.cursor/skills"]
   },
   "formatter": {
     "indentStyle": "space"

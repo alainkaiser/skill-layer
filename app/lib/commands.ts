@@ -45,3 +45,12 @@ export function skillCommands(skills: Skill[]) {
       `npx skills add ${shellArgument(source)} \\\n  --skill ${[...names].map(shellArgument).join(' ')}`,
   )
 }
+
+export function sourceUrl(source: string): string | null {
+  const match = /^([\w.-]+)\/([\w.-]+)((?:\/[^#\s]+)?)(?:#(.+))?$/.exec(source)
+  if (!match) return null
+  const [, owner, repo, path, ref] = match
+  const base = `https://github.com/${owner}/${repo}`
+  if (!path && !ref) return base
+  return `${base}/tree/${ref ?? 'HEAD'}${path}`
+}
