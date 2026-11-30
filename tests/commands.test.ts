@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
-import { skillCommands, skillNameCollisions } from '../app/lib/commands.js'
+import {
+  skillCommands,
+  skillNameCollisions,
+  sourceUrl,
+} from '../app/lib/commands.js'
 import type { Skill } from '../shared/library.js'
 
 function skill(name: string, source = 'owner/repo'): Skill {
@@ -49,4 +53,17 @@ test('shell metacharacters remain literal arguments in generated POSIX commands'
     { encoding: 'utf8' },
   )
   assert.equal(output, `skills\nadd\n${source}\n--skill\n${name}\n`)
+})
+
+test('saved sources link to their GitHub folder at the saved ref', () => {
+  assert.equal(sourceUrl('owner/repo'), 'https://github.com/owner/repo')
+  assert.equal(
+    sourceUrl('anthropics/skills/skills/pdf'),
+    'https://github.com/anthropics/skills/tree/HEAD/skills/pdf',
+  )
+  assert.equal(
+    sourceUrl('owner/repo/skills/a#release%2Fv1'),
+    'https://github.com/owner/repo/tree/release%2Fv1/skills/a',
+  )
+  assert.equal(sourceUrl('https://example.com/x'), null)
 })

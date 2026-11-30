@@ -29,7 +29,7 @@ export function DialogContent({
       <BaseDialog.Backdrop className="fixed inset-0 z-40 bg-foreground/25 backdrop-blur-[2px] transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
       <BaseDialog.Popup
         className={cn(
-          '-translate-1/2 fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg flex-col overflow-hidden rounded-xl bg-background shadow-xl outline-none ring-1 ring-foreground/10 transition-[opacity,scale] duration-150 data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none',
+          'dialog-position fixed left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-lg origin-top -translate-x-1/2 flex-col overflow-hidden rounded-xl bg-background shadow-[0_24px_64px_-16px_color-mix(in_srgb,var(--color-foreground)_30%,transparent)] outline-none ring-1 ring-foreground/10 transition-[opacity,scale,translate] duration-200 ease-[var(--ease-out-expo)] data-ending-style:translate-y-1 data-starting-style:translate-y-2 data-ending-style:scale-[0.98] data-starting-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:opacity-0 data-ending-style:duration-150 motion-reduce:transition-none',
           className,
         )}
         aria-busy={busy}
@@ -45,16 +45,8 @@ export function DialogContent({
             </BaseDialog.Description>
           )}
         </div>
-        <BaseDialog.Close
-          render={<Button variant="ghost" size="icon" />}
-          className="absolute top-3 right-3 sm:top-4 sm:right-4"
-          aria-label="Close dialog"
-          disabled={busy}
-        >
-          <X aria-hidden="true" />
-        </BaseDialog.Close>
         {children && (
-          <div className="min-h-0 scroll-py-2 overflow-y-auto overscroll-contain px-5 pb-5 sm:px-6 sm:pb-6">
+          <div className="scroll-area min-h-0 scroll-py-2 px-5 pb-5 sm:px-6 sm:pb-6">
             {children}
           </div>
         )}
@@ -63,6 +55,14 @@ export function DialogContent({
             {footer}
           </div>
         )}
+        <BaseDialog.Close
+          render={<Button variant="ghost" size="icon" />}
+          className="absolute top-3 right-3 sm:top-4 sm:right-4"
+          aria-label="Close dialog"
+          disabled={busy}
+        >
+          <X aria-hidden="true" />
+        </BaseDialog.Close>
       </BaseDialog.Popup>
     </BaseDialog.Portal>
   )

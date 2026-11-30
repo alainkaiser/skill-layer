@@ -109,6 +109,14 @@ test('Claude precedence is tied to folder names and never inferred for Codex', a
   )
   assert.equal(overrides.length, 1)
   assert.equal(overrides[0].name, 'deploy')
+  await skill(join(home, '.claude/skills/synced/account'), 'deploy', 'Synced')
+  const withSynced = await scan({ projectPath: project })
+  const ordered = withSynced.findings
+    .find((finding) => finding.kind === 'claude-precedence')
+    ?.entryIds.map(
+      (id) => withSynced.entries.find((entry) => entry.id === id)?.name,
+    )
+  assert.deepEqual(ordered, ['personal-deploy', 'project-deploy', 'deploy'])
   assert.equal(
     report.findings.find((finding) => finding.name === 'review')?.kind,
     'conflict',
@@ -600,6 +608,10 @@ test('Codex settings in an unsupported form are reported as not interpreted', ()
 test('synced and nested category skills are interpreted without cleanup claims', async (t) => {
   const { home, skill, scan } = await fixture(t)
   await skill(join(home, '.claude/skills/synced'), 'pdf')
+  await skill(
+    join(home, '.claude/skills/synced/account-1_org-2'),
+    'account-docs',
+  )
   await skill(join(home, '.claude/skills/team'), 'review')
   await skill(join(home, '.claude/skills'), 'synced-folder-skill')
   const report = parseAuditReport(await scan())
@@ -607,6 +619,13 @@ test('synced and nested category skills are interpreted without cleanup claims',
     report.entries.find((item) => item.name === name)
   assert.equal(entry('pdf')?.synced, true)
   assert.deepEqual(entry('pdf')?.visibility[0], {
+    harness: 'claude',
+    state: 'expected',
+    reason: 'Synced from claude.ai',
+    note: '',
+  })
+  assert.equal(entry('account-docs')?.synced, true)
+  assert.deepEqual(entry('account-docs')?.visibility[0], {
     harness: 'claude',
     state: 'expected',
     reason: 'Synced from claude.ai',
@@ -793,6 +812,7 @@ test('link extraction stays linear on hostile lines and ignores encoded traversa
   const started = performance.now()
   assert.deepEqual(linkedPaths('['.repeat(262_144)), [])
   assert.deepEqual(linkedPaths(`[x${'](a'.repeat(87_000)}`), [])
+  assert.deepEqual(linkedPaths(`[x${'](a "'.repeat(50_000)}`), [])
   assert.deepEqual(linkedPaths('`'.repeat(131_072)), [])
   assert.ok(performance.now() - started < 2000)
   assert.deepEqual(
@@ -801,6 +821,13 @@ test('link extraction stays linear on hostile lines and ignores encoded traversa
     ),
     ['references/a b.md', 'assets/e f.png'],
   )
+  assert.deepEqual(
+    linkedPaths(
+      "Add it to [Team roster](its link). See [guide](docs/a.md 'Guide') and [faq](docs/b.md (FAQ) ) or [bad](docs/c.md \"open",
+    ),
+    ['docs/a.md', 'docs/b.md'],
+  )
+  assert.deepEqual(linkedPaths('[a](docs/q.md "it\\"s")'), ['docs/q.md'])
 })
 
 test('a time limit while reading a definition keeps its location incomplete', async (t) => {

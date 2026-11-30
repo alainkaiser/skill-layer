@@ -647,3 +647,30 @@ test('bounds a stalled network request and a stalled response body', async () =>
   assert.equal(cancelled, true)
   await keepAlive
 })
+
+test('a configured token authenticates GitHub API reads only', async () => {
+  const { fetcher, requests } = fixture()
+  await createSkillsResolver(fetcher, 20_000, 'ghp_test_token')('acme/skills')
+  const sent = (url: string) =>
+    new Headers(requests.find((item) => item.url === url)?.init?.headers).get(
+      'authorization',
+    )
+  assert.equal(sent(apiBase), 'Bearer ghp_test_token')
+  assert.equal(sent(`${rawBase}/skills/web/SKILL.md`), null)
+  const anonymous = fixture()
+  await anonymous.resolve('acme/skills')
+  assert.ok(
+    anonymous.requests.every(
+      (item) => !new Headers(item.init?.headers).has('authorization'),
+    ),
+  )
+})
+
+test('a rejected server token is reported as a configuration problem', async () => {
+  const { fetcher, responses } = fixture()
+  responses.set(apiBase, () => new Response('Bad credentials', { status: 401 }))
+  await assert.rejects(
+    createSkillsResolver(fetcher, 20_000, 'ghp_revoked')('acme/skills'),
+    /rejected this server’s access token/,
+  )
+})

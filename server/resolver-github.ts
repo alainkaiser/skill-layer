@@ -37,7 +37,11 @@ function waitWithSignal<T>(
   })
 }
 
-export function githubReader(fetcher: typeof fetch, signal: AbortSignal) {
+export function githubReader(
+  fetcher: typeof fetch,
+  signal: AbortSignal,
+  token?: string,
+) {
   let requests = 0
   let totalBytes = 0
 
@@ -85,6 +89,9 @@ export function githubReader(fetcher: typeof fetch, signal: AbortSignal) {
                 ? 'application/vnd.github+json'
                 : 'text/plain'),
             'User-Agent': 'skill-layer',
+            ...(token && parsed.hostname === 'api.github.com'
+              ? { Authorization: `Bearer ${token}` }
+              : {}),
           },
           signal: requestSignal,
         }),
@@ -107,6 +114,11 @@ export function githubReader(fetcher: typeof fetch, signal: AbortSignal) {
           throw new ResolveError(
             'GitHub could not find this public repository, ref, or file. Check the link; private repositories are not supported.',
             404,
+          )
+        if (response.status === 401 && token)
+          throw new ResolveError(
+            'GitHub rejected this server’s access token. The site owner needs to renew GITHUB_TOKEN.',
+            502,
           )
         if (response.status === 401 || response.status === 403)
           throw new ResolveError(

@@ -1,7 +1,9 @@
-import { ChevronDown, GitCompareArrows } from 'lucide-react'
+import { GitCompareArrows } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '~/components/ui/button'
+import { Path } from '~/components/ui/path'
 import { compareSkillCopies } from '~/lib/api'
+import { cn } from '~/lib/cn'
 import type {
   AuditEntry,
   AuditFinding,
@@ -14,71 +16,27 @@ import {
   findingPrompt,
   formatBytes,
 } from '../../../shared/fix-prompt'
-import {
-  harnessNames,
-  nameResolution,
-  visibilityLabels,
-} from '../../../shared/harnesses'
+import { harnessNames, nameResolution } from '../../../shared/harnesses'
+import { CopiesTable, Disclosure } from './audit-display'
 import { CopyPrompt } from './copy-prompt'
 
 const findingDescriptions: Record<AuditFinding['kind'], string> = {
   conflict:
-    'These names match, ignoring case, but their SKILL.md files differ. Locations in the same content group have identical SKILL.md files; group numbers don’t indicate which is newer or preferred.',
+    'Same name, different SKILL.md. Copies with the same version number are identical; the numbers don’t say which copy is newer or preferred.',
   matching:
-    'Separate files have the same name and identical SKILL.md contents. That shows the definitions match, not the complete folders; compare copies to check scripts, references and assets.',
+    'Separate files with the same name and identical SKILL.md. Compare copies to check scripts, references and assets too.',
   shared:
     'These paths reach the same SKILL.md through folder links, file links or hardlinks. Sharing is normal and needs no cleanup.',
   'claude-precedence':
-    'Claude Code documents enterprise over personal over project for skills sharing a folder name. Locations are listed in that order: the first is expected to run as /name. Check /skills in the session you use.',
-}
-
-export function Discovery({ entry }: { entry: AuditEntry }) {
-  return (
-    <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 text-sm sm:text-xs">
-      {entry.visibility.map((item) => (
-        <div key={item.harness} className="contents">
-          <dt className="font-medium">{harnessNames[item.harness]}</dt>
-          <dd className="text-muted-foreground">
-            {item.state === 'not-listed'
-              ? 'Not a listed location'
-              : `${visibilityLabels[item.state][0].toUpperCase()}${visibilityLabels[item.state].slice(1)} · ${item.reason}`}
-            {item.note && ` · ${item.note}`}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-export function Location({ entry, name }: { entry: AuditEntry; name: string }) {
-  return (
-    <li className="min-w-0">
-      <p className="break-all font-mono text-sm sm:text-xs">{entry.path}</p>
-      {entry.path !== entry.target && (
-        <p className="mt-1 break-all text-muted-foreground text-sm sm:text-xs">
-          Links to <span className="font-mono">{entry.target}</span>
-        </p>
-      )}
-      {entry.name.toLowerCase() !== name.toLowerCase() && (
-        <p className="text-muted-foreground">Declared name: {entry.name}</p>
-      )}
-      {entry.synced && (
-        <p className="text-muted-foreground">
-          Synced from claude.ai. Claude Code manages this copy; change it on
-          claude.ai, because a later sync can overwrite local edits.
-        </p>
-      )}
-      <Discovery entry={entry} />
-    </li>
-  )
+    'Claude Code documents enterprise over personal over project for skills sharing a folder name, and local skills over skills synced from claude.ai. Copy A is expected to run as /name; check /skills in the session you use.',
 }
 
 const areaLabels: Record<CompareFile['area'], string> = {
   definition: 'Definition',
-  scripts: 'Script',
-  references: 'Reference',
-  assets: 'Asset',
-  other: 'Other file',
+  scripts: 'Scripts',
+  references: 'References',
+  assets: 'Assets',
+  other: 'Other files',
 }
 
 function comparisonSummary(result: CompareResult, kind: AuditFinding['kind']) {
@@ -90,7 +48,7 @@ function comparisonSummary(result: CompareResult, kind: AuditFinding['kind']) {
     return result.copies.every((copy, index) => !index || copy.sameFolderAs)
       ? 'These locations reach the same folder.'
       : `The complete folders are identical: ${result.identicalFiles} ${result.identicalFiles === 1 ? 'file' : 'files'}.`
-  const differing = `${result.differences.length} ${result.differences.length === 1 ? 'path differs' : 'paths differ'}`
+  const differing = `${result.differences.length} ${result.differences.length === 1 ? 'file differs' : 'files differ'}`
   const definition =
     kind === 'matching' || kind === 'shared'
       ? 'SKILL.md matches; '
@@ -100,6 +58,50 @@ function comparisonSummary(result: CompareResult, kind: AuditFinding['kind']) {
   return `${definition}${differing}${complete ? '.' : ', and some files were not compared.'}`
 }
 
+function agreementPatterns(result: CompareResult) {
+  const patterns = new Map<string, number>()
+  for (const file of result.differences) {
+    const groups = new Map<string, string[]>()
+    file.states.forEach((state, index) => {
+      const key = state ? `${state.type}:${state.variant}` : 'absent'
+      groups.set(key, [...(groups.get(key) ?? []), result.copies[index].label])
+    })
+    const missing = groups.get('absent') ?? []
+    groups.delete('absent')
+    const sets = [...groups.values()]
+    const matching = sets.filter((labels) => labels.length > 1)
+    const alone = sets.filter((labels) => labels.length === 1).flat()
+    const pattern = [
+      ...matching.map((labels) => labels.join(' = ')),
+      ...(matching.length && alone.length
+        ? [`${alone.join(', ')} ${alone.length === 1 ? 'differs' : 'differ'}`]
+        : []),
+      ...(!matching.length && alone.length > 1
+        ? ['All present copies differ']
+        : []),
+      ...(!matching.length && alone.length === 1
+        ? [`Only in ${alone[0]}`]
+        : []),
+      ...(missing.length && (matching.length || alone.length !== 1)
+        ? [
+            `${missing.join(', ')} ${missing.length === 1 ? 'lacks' : 'lack'} it`,
+          ]
+        : []),
+    ].join(', ')
+    patterns.set(pattern, (patterns.get(pattern) ?? 0) + 1)
+  }
+  return [...patterns].sort((a, b) => b[1] - a[1])
+}
+
+function chipState(state: CompareFile['states'][number]) {
+  if (!state) return 'absent'
+  if (state.type === 'file')
+    return `v${state.variant} · ${formatBytes(state.bytes ?? 0)}${state.lines === null ? '' : ` · ${state.lines} ${state.lines === 1 ? 'line' : 'lines'}`}`
+  return describeState(state)
+}
+
+const previewRows = 12
+
 function ComparePanel({
   result,
   kind,
@@ -107,31 +109,44 @@ function ComparePanel({
   result: CompareResult
   kind: AuditFinding['kind']
 }) {
+  const [showAll, setShowAll] = useState(false)
+  const shown = showAll
+    ? result.differences
+    : result.differences.slice(0, previewRows)
+  const areas = new Set(result.differences.map((file) => file.area))
+  const patterns = agreementPatterns(result)
   return (
     <section
       aria-label={`Folder comparison for ${result.name}`}
-      className="space-y-3"
+      className="space-y-3 rounded-lg border border-border bg-canvas/40 p-3 sm:p-4"
     >
-      <p className="font-medium">{comparisonSummary(result, kind)}</p>
-      <ul className="space-y-2" aria-label="Compared copies">
+      <div>
+        <p className="font-medium">{comparisonSummary(result, kind)}</p>
+        {patterns.length > 0 && (
+          <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-muted-foreground text-sm tabular-nums sm:text-xs">
+            {patterns.map(([pattern, count]) => (
+              <li key={pattern}>
+                <span className="font-medium text-foreground">{pattern}</span>{' '}
+                in {count} {count === 1 ? 'file' : 'files'}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <ul className="space-y-1" aria-label="Compared copies">
         {result.copies.map((copy) => (
-          <li key={copy.entryId} className="flex min-w-0 gap-3">
-            <span className="w-4 shrink-0 font-medium">{copy.label}</span>
-            <div className="min-w-0 flex-1">
-              <p className="break-all font-mono text-sm sm:text-xs">
-                {copy.folder}
-              </p>
-              <p className="text-muted-foreground tabular-nums">
-                {copy.status === 'unreadable'
-                  ? 'Could not be read'
-                  : `${copy.files} ${copy.files === 1 ? 'file' : 'files'} · ${formatBytes(copy.bytes)}${copy.sameFolderAs ? ` · same folder as ${copy.sameFolderAs}` : copy.packageGroup ? ` · folder group ${copy.packageGroup}` : ''}${copy.status === 'partial' ? ' · incomplete' : ''}`}
-              </p>
+          <li key={copy.entryId} className="flex min-w-0 gap-2.5">
+            <span className="w-4 shrink-0 font-semibold">{copy.label}</span>
+            <p className="min-w-0 flex-1 text-muted-foreground tabular-nums">
+              {copy.status === 'unreadable'
+                ? 'Could not be read'
+                : `${copy.files} ${copy.files === 1 ? 'file' : 'files'} · ${formatBytes(copy.bytes)}${copy.sameFolderAs ? ` · same folder as ${copy.sameFolderAs}` : copy.packageGroup ? ` · folder version ${copy.packageGroup}` : ''}${copy.status === 'partial' ? ' · incomplete' : ''}`}
               {copy.notes.map((note) => (
-                <p key={note} className="text-destructive">
+                <span key={note} className="block text-destructive">
                   {note}
-                </p>
+                </span>
               ))}
-            </div>
+            </p>
           </li>
         ))}
       </ul>
@@ -140,40 +155,70 @@ function ComparePanel({
           className="divide-y divide-border border-border border-y"
           aria-label="Differing files"
         >
-          {result.differences.map((file) => (
+          {shown.map((file, index) => (
             <li key={file.path} className="py-2">
-              <p className="flex flex-wrap items-baseline justify-between gap-x-3">
-                <span className="min-w-0 break-all font-mono text-sm sm:text-xs">
-                  {file.path}
-                </span>
-                <span className="text-muted-foreground text-sm sm:text-xs">
-                  {areaLabels[file.area]}
-                </span>
+              {areas.size > 1 &&
+                (index === 0 || shown[index - 1].area !== file.area) && (
+                  <p className="mb-1 font-medium text-muted-foreground text-xs">
+                    {areaLabels[file.area]}
+                  </p>
+                )}
+              <p className="wrap-anywhere font-mono text-sm sm:text-xs">
+                <Path value={file.path} />
               </p>
-              <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 text-sm tabular-nums sm:text-xs">
-                {file.states.map((state, index) => (
-                  <div key={result.copies[index].entryId} className="contents">
-                    <dt className="font-medium">
-                      {result.copies[index].label}
-                    </dt>
-                    <dd className="break-all text-muted-foreground">
-                      {describeState(state)}
-                    </dd>
-                  </div>
+              <ul
+                aria-label={`Copies of ${file.path}`}
+                className="mt-1.5 flex flex-wrap gap-1.5 text-sm tabular-nums sm:text-xs"
+              >
+                {file.states.map((state, copy) => (
+                  <li
+                    key={result.copies[copy].entryId}
+                    className={cn(
+                      'inline-flex max-w-full items-baseline gap-1.5 rounded-md border px-2 py-0.5',
+                      state
+                        ? 'border-border bg-background'
+                        : 'border-control-border/50 border-dashed text-muted-foreground',
+                    )}
+                  >
+                    <span className="font-semibold">
+                      {result.copies[copy].label}
+                    </span>
+                    <span className="wrap-anywhere">{chipState(state)}</span>
+                    {state?.type === 'file' && (
+                      <span className="sr-only">, sha256 {state.digest}</span>
+                    )}
+                  </li>
                 ))}
-              </dl>
+              </ul>
             </li>
           ))}
         </ul>
       )}
-      <p className="text-muted-foreground">
+      {result.differences.length > previewRows && (
+        <Button
+          size="small"
+          variant="ghost"
+          aria-expanded={showAll}
+          onClick={() => setShowAll(!showAll)}
+        >
+          {showAll
+            ? 'Show fewer files'
+            : `Show all ${result.differences.length} files`}
+        </Button>
+      )}
+      <p className="text-muted-foreground text-sm sm:text-xs">
         {result.identicalFiles} identical{' '}
         {result.identicalFiles === 1 ? 'file' : 'files'} not listed. Versions
-        are numbered per file in copy order and don’t indicate which is newer or
-        preferred. {result.notes.join(' ')}
+        are numbered per file in copy order and don’t say which is newer.{' '}
+        {result.notes.join(' ')}
       </p>
     </section>
   )
+}
+
+const kindLabels: Partial<Record<AuditFinding['kind'], string>> = {
+  conflict: 'different definitions',
+  'claude-precedence': 'Claude Code order',
 }
 
 export function Finding({
@@ -184,6 +229,7 @@ export function Finding({
   report: AuditReport
 }) {
   const [comparison, setComparison] = useState<CompareResult | null>(null)
+  const [comparisonOpen, setComparisonOpen] = useState(false)
   // Remounts the copy action when new evidence changes the prompt.
   const [comparisons, setComparisons] = useState(0)
   const [comparing, setComparing] = useState(false)
@@ -200,12 +246,7 @@ export function Finding({
     finding.kind === 'conflict' || finding.kind === 'matching'
       ? nameResolution(finding, report.entries)
       : []
-  const groups = new Map<string, AuditEntry[]>()
-  for (const entry of locations) {
-    const group = groups.get(entry.contentGroup) ?? []
-    group.push(entry)
-    groups.set(entry.contentGroup, group)
-  }
+  const versions = new Set(locations.map((entry) => entry.contentGroup)).size
   async function compare() {
     if (comparing) return
     const controller = new AbortController()
@@ -220,6 +261,7 @@ export function Finding({
       )
       if (!controller.signal.aborted) {
         setComparison(result)
+        setComparisonOpen(true)
         setComparisons((count) => count + 1)
       }
     } catch (error) {
@@ -234,83 +276,79 @@ export function Finding({
     }
   }
   return (
-    <details className="border-border border-b last:border-b-0">
-      <summary className="focus-ring flex cursor-pointer list-none items-start gap-3 rounded-sm py-3 [&::-webkit-details-marker]:hidden">
-        <ChevronDown aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        <span className="min-w-0 flex-1 break-words font-medium">
-          {finding.name}
+    <Disclosure
+      className="border-border border-b last:border-b-0"
+      summary={
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          <span className="wrap-anywhere font-medium">{finding.name}</span>
+          {kindLabels[finding.kind] && (
+            <span className="text-muted-foreground text-xs">
+              {kindLabels[finding.kind]}
+            </span>
+          )}
         </span>
-        <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-          {finding.entryIds.length} locations
-        </span>
-      </summary>
-      <div className="space-y-3 pb-4 pl-7">
-        <p className="max-w-[80ch] text-muted-foreground">
+      }
+      meta={`${locations.length} copies${finding.kind === 'conflict' ? ` · ${versions} versions` : ''}`}
+    >
+      <div className="space-y-3">
+        <p className="max-w-[64ch] text-muted-foreground">
           {findingDescriptions[finding.kind]}
           {finding.kind === 'shared' &&
             !sameFolder &&
             ' The folders around it are separate, so supporting files can still differ.'}
         </p>
-        {finding.kind === 'conflict' ? (
-          [...groups].map(([group, members]) => (
-            <div key={group} className="space-y-2">
-              <h3 className="font-medium">
-                Content group {group} · {members.length}{' '}
-                {members.length === 1 ? 'location' : 'locations'}
-              </h3>
-              <ul
-                className="space-y-3"
-                aria-label={`Content group ${group} for ${finding.name}`}
-              >
-                {members.map((entry) => (
-                  <Location key={entry.id} entry={entry} name={finding.name} />
-                ))}
-              </ul>
-            </div>
-          ))
-        ) : (
-          <ul
-            className="space-y-3"
-            aria-label={`Locations for ${finding.name}`}
-          >
-            {locations.map((entry) => (
-              <Location key={entry.id} entry={entry} name={finding.name} />
+        <CopiesTable
+          report={report}
+          entries={locations}
+          name={finding.name}
+          showVersions={
+            finding.kind === 'conflict' || finding.kind === 'claude-precedence'
+          }
+        />
+        {resolution.length > 0 && (
+          <ul className="max-w-[64ch] space-y-1">
+            {resolution.map((item) => (
+              <li key={item.harness} className="text-pretty">
+                <span className="font-medium">
+                  {harnessNames[item.harness]}:
+                </span>{' '}
+                <span className="text-muted-foreground">{item.note}</span>
+              </li>
             ))}
           </ul>
         )}
-        {resolution.length > 0 && (
-          <div className="space-y-1">
-            <h3 className="font-medium">How tools treat this name</h3>
-            <ul className="max-w-[80ch] space-y-1 text-muted-foreground">
-              {resolution.map((item) => (
-                <li key={item.harness}>
-                  <span className="font-medium text-foreground">
-                    {harnessNames[item.harness]}:
-                  </span>{' '}
-                  {item.note}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {comparison && <ComparePanel result={comparison} kind={finding.kind} />}
         {(comparable || actionable) && (
           <div className="flex flex-wrap items-center gap-2">
             {comparable && (
               <Button
                 size="small"
-                onClick={compare}
+                onClick={() =>
+                  comparison ? setComparisonOpen(!comparisonOpen) : compare()
+                }
                 disabled={comparing}
                 focusableWhenDisabled
+                aria-expanded={comparison ? comparisonOpen : undefined}
               >
                 <GitCompareArrows aria-hidden="true" />
                 <span aria-live="polite">
                   {comparing
                     ? 'Comparing…'
-                    : comparison
-                      ? 'Compare again'
-                      : 'Compare copies'}
+                    : comparisonOpen
+                      ? 'Hide comparison'
+                      : comparison
+                        ? 'Show comparison'
+                        : 'Compare copies'}
                 </span>
+              </Button>
+            )}
+            {comparison && comparisonOpen && (
+              <Button
+                size="small"
+                variant="ghost"
+                onClick={compare}
+                disabled={comparing}
+              >
+                Compare again
               </Button>
             )}
             {actionable && (
@@ -326,7 +364,10 @@ export function Finding({
             )}
           </div>
         )}
+        {comparison && comparisonOpen && (
+          <ComparePanel result={comparison} kind={finding.kind} />
+        )}
       </div>
-    </details>
+    </Disclosure>
   )
 }

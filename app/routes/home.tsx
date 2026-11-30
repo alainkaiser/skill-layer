@@ -6,7 +6,13 @@ import { verifyAccount } from '~/lib/api'
 import { UNCONFIRMED_SAVE_MESSAGE, useLibrary } from '~/lib/use-library'
 import { authContext } from '~/services/auth.server'
 import { readLibrary } from '~/services/library.server'
+import {
+  linkedCollectionData,
+  readCollectionLink,
+} from '../../shared/collection-link'
+import type { SharedCollection } from '../../shared/collection-sharing'
 import type { Route } from './+types/home'
+import { AuditIntro } from './home/audit-intro'
 import { OrganizeDialog } from './home/collection-dialog'
 import { CollectionNameDialog } from './home/collection-name-dialog'
 import { CommandsDialog } from './home/commands-dialog'
@@ -15,6 +21,7 @@ import { Library } from './home/library'
 import { SaveDialog } from './home/save-dialog'
 import { SelectionBar } from './home/selection-bar'
 import { Sidebar } from './home/sidebar'
+import { pendingCollectionKey, Welcome } from './home/welcome'
 
 export function meta(_: Route.MetaArgs) {
   return [
@@ -83,8 +90,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 }
 
 type ActiveDialog =
-  | { kind: 'save' | 'collection' }
-  | { kind: 'import-collection'; trigger: HTMLButtonElement }
+  | { kind: 'save'; reference?: string }
+  | { kind: 'collection' }
+  | {
+      kind: 'import-collection'
+      trigger: HTMLButtonElement | null
+      initial?: SharedCollection
+    }
   | { kind: 'commands'; trigger: HTMLButtonElement }
   | {
       kind: 'collection-commands'
@@ -102,25 +114,7 @@ type ActiveDialog =
 export default function Home({ loaderData }: Route.ComponentProps) {
   switch (loaderData.kind) {
     case 'signed-out':
-      return (
-        <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-4 p-6">
-          <h1 className="font-semibold text-2xl">Your skill library</h1>
-          <p>Sign in to access your library across devices.</p>
-          {loaderData.notice && (
-            <p role="status" className="text-muted-foreground">
-              {loaderData.notice}
-            </p>
-          )}
-          <form method="post" action="/auth/login">
-            <button
-              type="submit"
-              className="rounded-md bg-primary px-4 py-2 text-primary-foreground"
-            >
-              Continue with GitHub
-            </button>
-          </form>
-        </main>
-      )
+      return <Welcome notice={loaderData.notice} />
     case 'session-unverified':
       return (
         <Recovery
@@ -233,15 +227,76 @@ function LibraryEditor({
   const [view, setView] = useState<View>({ kind: 'all' })
   const [query, setQuery] = useState('')
   const [dialog, setDialog] = useState<ActiveDialog | null>(null)
+  const [arrived, setArrived] = useState<string[]>([])
   const searchRef = useRef<HTMLInputElement>(null)
-  const visible = skills.filter((skill) => {
+  useEffect(() => {
+    const openLinkedCollection = () => {
+      const data =
+        linkedCollectionData(window.location.hash) ??
+        sessionStorage.getItem(pendingCollectionKey)
+      if (!data) return
+      sessionStorage.removeItem(pendingCollectionKey)
+      if (window.location.hash)
+        history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${window.location.search}`,
+        )
+      readCollectionLink(data).then(
+        (initial) =>
+          setDialog({ kind: 'import-collection', trigger: null, initial }),
+        (error: unknown) =>
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : 'This collection link could not be opened.',
+          ),
+      )
+    }
+    openLinkedCollection()
+    window.addEventListener('hashchange', openLinkedCollection)
+    return () => window.removeEventListener('hashchange', openLinkedCollection)
+  }, [])
+  useEffect(() => {
+    const focusSearch = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement
+      if (
+        event.key !== '/' ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        target.closest('input, textarea, select, [contenteditable="true"]') ||
+        document.querySelector(
+          '[role="dialog"], [role="alertdialog"], [role="menu"]',
+        )
+      )
+        return
+      event.preventDefault()
+      searchRef.current?.focus()
+    }
+    window.addEventListener('keydown', focusSearch)
+    return () => window.removeEventListener('keydown', focusSearch)
+  }, [])
+  const needle = query.trim().toLowerCase()
+  const rank = (skill: Skill) =>
+    `${skill.title} ${skill.name}`.toLowerCase().includes(needle)
+      ? 0
+      : skill.source.toLowerCase().includes(needle)
+        ? 1
+        : skill.description.toLowerCase().includes(needle)
+          ? 2
+          : 3
+  const inView = skills.filter((skill) => {
     if (view.kind === 'unsorted' && skill.collections.length) return false
     if (view.kind === 'collection' && !skill.collections.includes(view.id))
       return false
-    return `${skill.title} ${skill.name} ${skill.description} ${skill.source}`
-      .toLowerCase()
-      .includes(query.trim().toLowerCase())
+    return true
   })
+  const visible = needle
+    ? inView
+        .filter((skill) => rank(skill) < 3)
+        .sort((a, b) => rank(a) - rank(b))
+    : inView
   const selectedSkills = skills.filter((skill) => selected.includes(skill.id))
   const outside =
     selectedSkills.length -
@@ -292,11 +347,11 @@ function LibraryEditor({
     )
     return saved ? collection : null
   }
-  function selectSkill(id: string, checked: boolean) {
+  function selectSkills(ids: string[], checked: boolean) {
     setSelected((current) =>
       checked
-        ? [...new Set([...current, id])]
-        : current.filter((value) => value !== id),
+        ? [...new Set([...current, ...ids])]
+        : current.filter((value) => !ids.includes(value)),
     )
   }
   function addVisible() {
@@ -428,16 +483,9 @@ function LibraryEditor({
           }}
         />
         <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <div className="scroll-area flex min-h-0 flex-1 flex-col">
             {view.kind === 'audit' ? (
-              <div className="p-8">
-                <h1 className="font-semibold text-xl">Local audit</h1>
-                <p className="mt-3">
-                  In a Skill Layer checkout, run <code>npm run build</code> and
-                  then <code>npm start</code> on your computer to inspect local
-                  skills and compare copies.
-                </p>
-              </div>
+              <AuditIntro />
             ) : (
               <Library
                 searchRef={searchRef}
@@ -445,12 +493,13 @@ function LibraryEditor({
                 visible={visible}
                 collections={collections}
                 selected={selected}
+                arrived={arrived}
                 view={view}
                 query={query}
                 onQuery={setQuery}
-                onSelect={selectSkill}
+                onSelect={selectSkills}
                 onAddVisible={addVisible}
-                onSave={() => setDialog({ kind: 'save' })}
+                onSave={(reference) => setDialog({ kind: 'save', reference })}
                 onCollectionCommands={(collection, trigger) =>
                   setDialog({
                     kind: 'collection-commands',
@@ -473,7 +522,7 @@ function LibraryEditor({
                     }),
                     'Skill removed from your library.',
                   )
-                  if (saved) selectSkill(id, false)
+                  if (saved) selectSkills([id], false)
                   return saved
                 }}
                 onBrowse={() => changeView({ kind: 'all' })}
@@ -503,8 +552,9 @@ function LibraryEditor({
       {dialog?.kind === 'import-collection' && (
         <ImportCollectionDialog
           library={library}
+          initial={dialog.initial}
           finalFocus={() =>
-            dialog.trigger.isConnected ? dialog.trigger : searchRef.current
+            dialog.trigger?.isConnected ? dialog.trigger : searchRef.current
           }
           onClose={() => setDialog(null)}
           onImport={addSharedCollection}
@@ -521,6 +571,7 @@ function LibraryEditor({
           skills={skills}
           collections={collections}
           initialCollection={view.kind === 'collection' ? view.id : undefined}
+          initialReference={dialog.reference}
           onClose={() => setDialog(null)}
           onSave={async (additions) => {
             const saved = await save(
@@ -532,6 +583,8 @@ function LibraryEditor({
             )
             if (saved) {
               setDialog(null)
+              setArrived(additions.map((skill) => skill.id))
+              setTimeout(() => setArrived([]), 2000)
               requestAnimationFrame(() => searchRef.current?.focus())
             }
             return saved
@@ -638,7 +691,7 @@ function LibraryEditor({
           finalFocus={() =>
             dialog.trigger.isConnected ? dialog.trigger : searchRef.current
           }
-          onRemove={(id) => selectSkill(id, false)}
+          onRemove={(id) => selectSkills([id], false)}
           onClose={() => setDialog(null)}
         />
       )}

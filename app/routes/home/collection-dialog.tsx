@@ -85,6 +85,7 @@ export function OrganizeDialog({
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const nameRef = useRef<HTMLInputElement>(null)
+  const [showAll, setShowAll] = useState(false)
   const [chosen, setChosen] = useState(
     target.kind === 'skill' ? target.skill.collections : [],
   )
@@ -157,19 +158,31 @@ export function OrganizeDialog({
           }}
         >
           {target.kind === 'selection' && (
-            <ul
-              aria-label="Selected skills"
-              className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto text-muted-foreground text-sm"
-            >
-              {target.skills.map((skill) => (
-                <li
-                  key={skill.id}
-                  className="max-w-full break-words rounded bg-muted/70 px-2 py-1"
+            <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground text-sm">
+              <ul aria-label="Selected skills" className="contents">
+                {(showAll ? target.skills : target.skills.slice(0, 8)).map(
+                  (skill) => (
+                    <li
+                      key={skill.id}
+                      className="max-w-full break-words rounded bg-muted/70 px-2 py-1"
+                    >
+                      {skill.title}
+                    </li>
+                  ),
+                )}
+              </ul>
+              {target.skills.length > 8 && (
+                <Button
+                  variant="ghost"
+                  size="small"
+                  className="h-7"
+                  aria-expanded={showAll}
+                  onClick={() => setShowAll(!showAll)}
                 >
-                  {skill.title}
-                </li>
-              ))}
-            </ul>
+                  {showAll ? 'Show fewer' : `+${target.skills.length - 8} more`}
+                </Button>
+              )}
+            </div>
           )}
           {creating ? (
             <div className="space-y-3">

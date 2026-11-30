@@ -6,8 +6,8 @@ import {
   Scripts,
   ScrollRestoration,
 } from 'react-router'
-import { Toaster } from 'sonner'
 import type { Route } from './+types/root'
+import { Toaster } from './components/ui/toaster'
 import { authMiddleware } from './services/auth.server'
 import './app.css'
 
@@ -26,18 +26,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         <div className="isolate">{children}</div>
-        <Toaster
-          position="bottom-right"
-          offset={{
-            bottom:
-              'calc(var(--selection-bar-height, 0px) + 24px + env(safe-area-inset-bottom, 0px))',
-          }}
-          mobileOffset={{
-            bottom:
-              'calc(var(--selection-bar-height, 0px) + 16px + env(safe-area-inset-bottom, 0px))',
-          }}
-          toastOptions={{ className: 'font-sans' }}
-        />
+        <Toaster />
         <ScrollRestoration />
         <Scripts />
       </body>

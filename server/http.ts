@@ -205,11 +205,20 @@ export async function startServer(options: {
   port?: number
   audit?: typeof auditSkills
   compare?: typeof compareCopies
+  defaultProject?: string
 }): Promise<{ url: string; close: () => Promise<void> }> {
-  const root = await realpath(options.staticDir)
+  const root = await realpath(options.staticDir).catch((error: unknown) => {
+    if (hasCode(error, 'ENOENT'))
+      throw new Error(
+        `Missing production build: ${options.staticDir}. Run npm run build first.`,
+      )
+    throw error
+  })
   const index = await staticFile(root, '/index.html')
   if (!index)
-    throw new Error(`Missing production build: ${join(root, 'index.html')}`)
+    throw new Error(
+      `Missing production build: ${join(root, 'index.html')}. Run npm run build first.`,
+    )
   let origin = ''
   let closing: Promise<void> | undefined
   const resolutions = new Set<AbortController>()
@@ -262,6 +271,10 @@ export async function startServer(options: {
           403,
           'API requests require the X-Skill-Layer: 1 header.',
         )
+      if (path === '/api/audit/defaults' && request.method === 'GET') {
+        json(response, 200, { projectPath: options.defaultProject ?? null })
+        return
+      }
       if (
         (path === '/api/audit' || path === '/api/audit/compare') &&
         request.method === 'POST'
@@ -338,7 +351,11 @@ export async function startServer(options: {
         }
         return
       }
-      if (path === '/api/audit' || path === '/api/audit/compare')
+      if (
+        path === '/api/audit' ||
+        path === '/api/audit/compare' ||
+        path === '/api/audit/defaults'
+      )
         throw new HttpError(405, 'Method not allowed.')
       throw new HttpError(404, 'API route not found.')
     }
