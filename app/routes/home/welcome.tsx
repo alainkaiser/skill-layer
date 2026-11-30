@@ -108,7 +108,7 @@ function CollectionPreview() {
           </li>
         ))}
       </ul>
-      <pre className="welcome-command wrap-anywhere whitespace-pre-wrap border-border border-t bg-code px-5 py-4 font-mono text-[12.5px] leading-5">
+      <pre className="welcome-command wrap-anywhere whitespace-pre-wrap border-border border-t bg-code px-5 py-4 font-mono text-xs leading-5">
         {`npx skills add anthropics/skills/skills/frontend-design \\
   --skill frontend-design
 npx skills add anthropics/skills/skills/canvas-design \\
@@ -167,7 +167,7 @@ export function Welcome({ notice }: { notice: string | null }) {
         <SignIn size="small" />
       </header>
       <main>
-        <section className="library-container mx-auto grid items-center gap-12 pt-10 pb-20 sm:pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] lg:gap-16 lg:pt-24 lg:pb-28">
+        <section className="library-container mx-auto grid items-center gap-12 pt-10 pb-20 sm:pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] lg:gap-16 lg:pt-24 lg:pb-28">
           <div className="max-w-xl">
             <h1 className="font-semibold text-[2.5rem] leading-[1.05] tracking-[-0.035em] sm:text-5xl">
               Keep the agent skills worth reaching for
