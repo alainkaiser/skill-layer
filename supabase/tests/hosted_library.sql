@@ -44,6 +44,8 @@ select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002
 select pg_temp.assert_true((select count(*) from public.libraries) = 0, 'cross-account read');
 select pg_temp.assert_true((public.save_library('10000000-0000-4000-8000-000000000002',0,'{"version":1,"revision":0,"skills":[],"collections":[]}',false)->>'revision')::int = 1, 'second account');
 reset role;
+delete from auth.users where id = '10000000-0000-4000-8000-000000000002';
+select pg_temp.assert_true(not exists (select 1 from public.libraries where owner_id = '10000000-0000-4000-8000-000000000002'), 'deleting an account removes its library');
 set local role anon;
 do $$ begin
   begin perform public.save_library('10000000-0000-4000-8000-000000000001',0,'{"version":1,"revision":0,"skills":[],"collections":[]}',false); raise exception 'anonymous RPC accepted'; exception when insufficient_privilege then null; end;
