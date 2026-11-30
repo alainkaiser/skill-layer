@@ -118,7 +118,7 @@ export function nameResolution(
         harness === 'codex'
           ? `${folders.size} copies may be listed. Codex documents that it doesn’t merge skills sharing a name; both can appear in skill selectors.`
           : harness === 'claude'
-            ? `${folders.size} copies may be found. Claude Code documents enterprise over personal over project for the same folder name, and loads nested skills alongside root ones. Check /skills in the session you use.`
+            ? `${folders.size} copies may be found. Claude Code documents enterprise over personal over project for the same folder name, local skills over synced ones, and loads nested skills alongside root ones. Check /skills in the session you use.`
             : `${folders.size} copies may be found. Cursor’s documentation doesn’t say which one is used.`,
     })
   }

@@ -251,6 +251,29 @@ function withoutInlineCode(line: string) {
   return text
 }
 
+const titleLimit = 256
+
+/**
+ * CommonMark: a destination ends the link at ")", or after whitespace and a
+ * quoted or parenthesized title. Titles are bounded to keep scanning linear.
+ */
+function closesLink(prose: string, from: number) {
+  let cursor = from
+  while (prose[cursor] === ' ' || prose[cursor] === '\t') cursor++
+  if (prose[cursor] === ')') return true
+  const open = prose[cursor]
+  if (cursor === from || (open !== '"' && open !== "'" && open !== '('))
+    return false
+  const close = open === '(' ? ')' : open
+  const limit = Math.min(prose.length, cursor + 1 + titleLimit)
+  let end = cursor + 1
+  while (end < limit && prose[end] !== close) end += prose[end] === '\\' ? 2 : 1
+  if (end >= limit) return false
+  cursor = end + 1
+  while (prose[cursor] === ' ' || prose[cursor] === '\t') cursor++
+  return prose[cursor] === ')'
+}
+
 /** Link destinations after "](", scanned linearly; a title may follow. */
 function linkDestinations(prose: string) {
   const targets: string[] = []
@@ -274,7 +297,7 @@ function linkDestinations(prose: string) {
       firstBracket >= 0 &&
       firstBracket < index &&
       end > cursor &&
-      (prose[end] === ')' || prose[end] === ' ' || prose[end] === '\t')
+      closesLink(prose, end)
     )
       targets.push(prose.slice(cursor, end))
     from = Math.max(end, index + 2)
