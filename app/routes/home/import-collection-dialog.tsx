@@ -3,8 +3,13 @@ import { useId, useMemo, useRef, useState } from 'react'
 import { Button } from '~/components/ui/button'
 import { Dialog, DialogClose, DialogContent } from '~/components/ui/dialog'
 import { Field, FieldLabel, Form, Input } from '~/components/ui/field'
+import { Path } from '~/components/ui/path'
 import type { Collection, LibraryDocument } from '~/data/library'
 import { skillNameCollisions } from '~/lib/commands'
+import {
+  linkedCollectionData,
+  readCollectionLink,
+} from '../../../shared/collection-link'
 import {
   availableCollectionName,
   parseSharedCollection,
@@ -17,20 +22,26 @@ import { SkillDescription } from './skill-description'
 
 export function ImportCollectionDialog({
   library,
+  initial,
   finalFocus,
   onImport,
   onOpen,
   onClose,
 }: {
   library: LibraryDocument
+  initial?: SharedCollection
   finalFocus: () => HTMLElement | null
   onImport: (collection: SharedCollection) => Promise<Collection>
   onOpen: (collection: Collection) => void
   onClose: () => void
 }) {
   const [text, setText] = useState('')
-  const [preview, setPreview] = useState<SharedCollection | null>(null)
-  const [name, setName] = useState('')
+  const [preview, setPreview] = useState<SharedCollection | null>(
+    initial ?? null,
+  )
+  const [name, setName] = useState(() =>
+    initial ? availableCollectionName(library, initial) : '',
+  )
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const textRef = useRef<HTMLTextAreaElement>(null)
@@ -41,6 +52,8 @@ export function ImportCollectionDialog({
   const plan = useMemo(() => {
     if (!preview) return null
     try {
+      if ([...name.trim()].length > 60)
+        throw new Error('Collection names can be up to 60 characters.')
       const shared = parseSharedCollection({ ...preview, name })
       const prepared = prepareCollectionImport(library, shared)
       return {
@@ -79,7 +92,12 @@ export function ImportCollectionDialog({
     setError('')
     if (!preview) {
       try {
-        const shared = readSharedCollection(text)
+        const link = URL.canParse(text.trim())
+          ? linkedCollectionData(new URL(text.trim()).hash)
+          : null
+        const shared = link
+          ? await readCollectionLink(link)
+          : readSharedCollection(text)
         setPreview(shared)
         setName(availableCollectionName(library, shared))
         requestAnimationFrame(() => nameRef.current?.focus())
@@ -128,9 +146,11 @@ export function ImportCollectionDialog({
         description={
           preview
             ? 'Add an independent copy to your library. Nothing is installed.'
-            : 'Paste a collection copied from Skill Layer.'
+            : 'Paste a collection link or text copied from Skill Layer.'
         }
-        initialFocus={(type) => (type === 'touch' ? true : textRef.current)}
+        initialFocus={(type) =>
+          type === 'touch' ? true : (nameRef.current ?? textRef.current)
+        }
         finalFocus={finalFocus}
         busy={pending}
         footer={
@@ -190,7 +210,7 @@ export function ImportCollectionDialog({
                 htmlFor={`${formId}-data`}
                 className="field-copy font-medium"
               >
-                Collection data
+                Collection link or text
               </label>
               <textarea
                 ref={textRef}
@@ -205,8 +225,8 @@ export function ImportCollectionDialog({
                 spellCheck={false}
                 aria-invalid={!!error}
                 aria-describedby={message ? errorId : undefined}
-                placeholder="Paste the full text from Copy collection"
-                className="focus-ring w-full resize-y rounded-md border border-control-border bg-background p-3 font-mono text-base placeholder:font-sans sm:text-sm"
+                placeholder="Paste the link or text from Share collection"
+                className="focus-ring max-h-60 min-h-32 w-full resize-none rounded-md border border-control-border bg-background p-3 font-mono text-base [field-sizing:content] placeholder:font-sans sm:text-sm"
               />
               <p className="field-copy text-muted-foreground">
                 You’ll review the name and skills before anything is saved.
@@ -219,6 +239,7 @@ export function ImportCollectionDialog({
                 <Input
                   ref={nameRef}
                   value={name}
+                  maxLength={60}
                   disabled={pending}
                   onValueChange={(value) => {
                     setName(value)
@@ -265,8 +286,8 @@ export function ImportCollectionDialog({
                             {existing ? 'Already saved' : 'New reference'}
                           </p>
                         </div>
-                        <p className="break-all font-mono text-muted-foreground text-sm sm:text-xs">
-                          {skill.source} · {skill.name}
+                        <p className="wrap-anywhere font-mono text-muted-foreground text-sm sm:text-xs">
+                          <Path value={skill.source} /> · {skill.name}
                         </p>
                         {skill.description && (
                           <SkillDescription

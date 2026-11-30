@@ -6,12 +6,14 @@ import {
   Search,
   X,
 } from 'lucide-react'
-import type { RefObject } from 'react'
+import { type RefObject, useRef } from 'react'
 import { Button } from '~/components/ui/button'
 import { Checkbox } from '~/components/ui/checkbox'
 import { Input } from '~/components/ui/field'
+import { Path } from '~/components/ui/path'
 import type { Collection, Skill, View } from '~/data/library'
 import { cn } from '~/lib/cn'
+import { sourceUrl } from '~/lib/commands'
 import { SkillActions } from './skill-actions'
 import { SkillDescription } from './skill-description'
 
@@ -21,12 +23,13 @@ type Props = {
   visible: Skill[]
   collections: Collection[]
   selected: string[]
+  arrived: string[]
   view: View
   query: string
   onQuery: (value: string) => void
-  onSelect: (id: string, checked: boolean) => void
+  onSelect: (ids: string[], checked: boolean) => void
   onAddVisible: () => void
-  onSave: () => void
+  onSave: (reference?: string) => void
   onCollectionCommands: (
     collection: Collection,
     trigger: HTMLButtonElement,
@@ -43,6 +46,7 @@ export function Library({
   visible,
   collections,
   selected,
+  arrived,
   view,
   query,
   onQuery,
@@ -68,6 +72,17 @@ export function Library({
       ? 'Saved skills without a collection.'
       : 'Keep the skills you want to reach for again.'
   const firstRun = skills.length === 0
+  const anchorRef = useRef<string | null>(null)
+  function toggle(index: number, checked: boolean, range: boolean) {
+    const anchor = visible.findIndex((skill) => skill.id === anchorRef.current)
+    const from = range && anchor >= 0 ? anchor : index
+    const [start, end] = from < index ? [from, index] : [index, from]
+    onSelect(
+      visible.slice(start, end + 1).map((skill) => skill.id),
+      checked,
+    )
+    anchorRef.current = visible[index].id
+  }
   const clearSearch = () => {
     searchRef.current?.focus()
     onQuery('')
@@ -108,7 +123,7 @@ export function Library({
             <Button
               variant={collection || selected.length ? 'secondary' : 'primary'}
               className={collection ? 'flex-1 sm:flex-none' : undefined}
-              onClick={onSave}
+              onClick={() => onSave()}
             >
               <Plus aria-hidden="true" />
               <span className="hidden sm:inline">Save skill</span>
@@ -160,32 +175,57 @@ export function Library({
       </div>
       {visible.length ? (
         <ul className="divide-y divide-border pb-6" aria-label="Skills">
-          {visible.map((skill) => (
+          {visible.map((skill, index) => (
             <li
               key={skill.id}
+              data-skill={skill.id}
               className={cn(
-                'relative flex items-start gap-3 px-3 py-3',
-                selected.includes(skill.id) && 'bg-accent',
+                'relative flex items-start gap-3 px-3 py-3 transition-colors duration-150 motion-reduce:transition-none',
+                selected.includes(skill.id)
+                  ? 'bg-accent'
+                  : 'hover:bg-canvas/70',
+                arrived.includes(skill.id) && 'row-arrive',
               )}
             >
               <Checkbox
+                id={`select-${skill.id}`}
                 className="mt-0.5"
                 checked={selected.includes(skill.id)}
-                onCheckedChange={(checked) => onSelect(skill.id, checked)}
-                aria-label={`Select ${skill.title}`}
+                onClick={(event) => {
+                  if (event.shiftKey) {
+                    event.preventDefault()
+                    toggle(index, !selected.includes(skill.id), true)
+                  }
+                }}
+                onCheckedChange={(checked) => toggle(index, checked, false)}
               />
               <div className="min-w-0 flex-1">
-                <p className="field-copy break-words font-semibold">
+                <label
+                  htmlFor={`select-${skill.id}`}
+                  className="field-copy block cursor-pointer break-words font-semibold"
+                >
                   {skill.title}
-                </p>
+                </label>
                 <SkillDescription
                   name={skill.title}
                   description={skill.description}
                   metadata={
                     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
-                      <span className="break-all font-mono text-muted-foreground">
-                        {skill.source}
-                      </span>
+                      {sourceUrl(skill.source) ? (
+                        <a
+                          href={sourceUrl(skill.source) ?? undefined}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="focus-ring wrap-anywhere rounded-sm font-mono text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                          title="Open on GitHub"
+                        >
+                          <Path value={skill.source} />
+                        </a>
+                      ) : (
+                        <span className="wrap-anywhere font-mono text-muted-foreground">
+                          <Path value={skill.source} />
+                        </span>
+                      )}
                       {skill.collections
                         .filter((id) => id !== collection?.id)
                         .map((id) => (
@@ -239,7 +279,7 @@ export function Library({
           <Button
             className="mt-5"
             variant={firstRun ? 'primary' : 'secondary'}
-            onClick={firstRun ? onSave : query ? clearSearch : onBrowse}
+            onClick={firstRun ? () => onSave() : query ? clearSearch : onBrowse}
           >
             {firstRun ? (
               <Plus aria-hidden="true" />
@@ -253,8 +293,16 @@ export function Library({
                 : 'Browse all skills'}
           </Button>
           {firstRun && (
-            <p className="mt-6 text-muted-foreground text-xs">
-              Saving a reference doesn’t install anything.
+            <p className="field-copy mt-6 text-muted-foreground">
+              Not sure where to start?{' '}
+              <button
+                type="button"
+                className="focus-ring rounded-sm font-medium text-primary underline-offset-2 hover:underline"
+                onClick={() => onSave('anthropics/skills')}
+              >
+                Browse anthropics/skills
+              </button>
+              . Saving a reference doesn’t install anything.
             </p>
           )}
         </div>

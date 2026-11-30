@@ -35,7 +35,7 @@ export function SkillDescription({
         ref={textRef}
         id={id}
         className={cn(
-          'field-copy max-w-[80ch] break-words text-muted-foreground',
+          'field-copy max-w-[64ch] break-words text-muted-foreground',
           !expanded && 'line-clamp-2',
         )}
       >

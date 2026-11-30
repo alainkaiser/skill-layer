@@ -1,9 +1,17 @@
 import { Menu } from '@base-ui/react/menu'
-import { Ellipsis, FolderMinus, Folders, Trash2 } from 'lucide-react'
+import {
+  ClipboardCopy,
+  Ellipsis,
+  FolderMinus,
+  Folders,
+  Trash2,
+} from 'lucide-react'
 import { type RefObject, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '~/components/ui/button'
 import { ConfirmDialog } from '~/components/ui/confirm-dialog'
 import type { Collection, Skill } from '~/data/library'
+import { skillCommands } from '~/lib/commands'
 
 export function SkillActions({
   skill,
@@ -48,8 +56,26 @@ export function SkillActions({
           >
             <Menu.Popup
               finalFocus={() => !openingDialog.current}
-              className="min-w-56 max-w-[calc(100vw-2rem)] rounded-lg bg-background p-1 shadow-lg outline-none ring-1 ring-foreground/10"
+              className="min-w-56 max-w-[calc(100vw-2rem)] origin-(--transform-origin) rounded-lg bg-background p-1 shadow-lg outline-none ring-1 ring-foreground/10 transition-[opacity,scale] duration-150 ease-[var(--ease-out-expo)] data-ending-style:scale-95 data-starting-style:scale-95 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none"
             >
+              <Menu.Item
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(
+                      skillCommands([skill])[0],
+                    )
+                    toast.success(`Install command for ${skill.title} copied`)
+                  } catch {
+                    toast.error(
+                      'Clipboard access is unavailable. Use Get commands to select the text.',
+                    )
+                  }
+                }}
+                className="flex min-h-9 pointer-coarse:min-h-12 cursor-pointer items-center gap-2 rounded px-2.5 py-1.5 text-sm outline-none data-highlighted:bg-muted"
+              >
+                <ClipboardCopy className="size-4 shrink-0" aria-hidden="true" />{' '}
+                Copy install command
+              </Menu.Item>
               <Menu.Item
                 onClick={() => {
                   openingDialog.current = true

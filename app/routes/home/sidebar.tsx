@@ -1,15 +1,19 @@
 import {
+  ArchiveRestore,
   Bookmark,
   ChevronDown,
   Download,
+  FileDown,
   Folder,
   Inbox,
+  LogOut,
   Plus,
   ScanSearch,
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '~/components/ui/button'
+import { ConfirmDialog } from '~/components/ui/confirm-dialog'
 import type { Collection, LibraryDocument, Skill, View } from '~/data/library'
 import { exportLibrary } from '~/lib/api'
 import { cn } from '~/lib/cn'
@@ -45,6 +49,8 @@ export function Sidebar({
   const [restore, setRestore] = useState<LibraryDocument | null>(null)
   const [restoreError, setRestoreError] = useState('')
   const toggleRef = useRef<HTMLButtonElement>(null)
+  const restoreRef = useRef<HTMLButtonElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
   const homeRef = useRef<HTMLButtonElement>(null)
   function navigate(next: View) {
     onView(next)
@@ -112,7 +118,7 @@ export function Sidebar({
               onClick={() => navigate({ kind })}
               aria-current={view.kind === kind ? 'page' : undefined}
               className={cn(
-                'touch-target focus-ring flex h-10 w-full items-center gap-2.5 rounded-md pointer-coarse:pr-13 pr-11 pl-3 text-left font-medium md:h-9',
+                'touch-target focus-ring flex h-10 w-full items-center gap-2.5 rounded-md pointer-coarse:pr-13 pr-11 pl-3 text-left font-medium transition-colors duration-150 md:h-9',
                 view.kind === kind
                   ? 'bg-accent text-accent-foreground'
                   : 'text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -161,10 +167,13 @@ export function Sidebar({
                       ? 'page'
                       : undefined
                   }
-                  className="focus-ring flex min-h-10 pointer-coarse:min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-md py-1.5 pr-1 pl-3 text-left hover:bg-muted/60 hover:text-foreground md:min-h-9"
+                  className="focus-ring flex min-h-10 pointer-coarse:min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-md py-1.5 pr-1 pl-3 text-left transition-colors duration-150 hover:bg-muted/60 hover:text-foreground md:min-h-9"
                 >
                   <Folder className="size-4 shrink-0" aria-hidden="true" />
-                  <span className="min-w-0 flex-1 break-words">
+                  <span
+                    className="line-clamp-2 min-w-0 flex-1 break-words"
+                    title={collection.name}
+                  >
                     {collection.name}
                   </span>
                   <span className="text-xs tabular-nums">
@@ -206,7 +215,7 @@ export function Sidebar({
             onClick={() => navigate({ kind: 'audit' })}
             aria-current={view.kind === 'audit' ? 'page' : undefined}
             className={cn(
-              'touch-target focus-ring flex h-10 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium md:h-9',
+              'touch-target focus-ring flex h-10 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium transition-colors duration-150 md:h-9',
               view.kind === 'audit'
                 ? 'bg-accent text-accent-foreground'
                 : 'text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -216,34 +225,58 @@ export function Sidebar({
             Local audit
           </button>
         </div>
-        <div className="mt-6 border-border border-t px-3 pt-4 text-sm">
-          <p>Signed in as {account.name}</p>
-          <button
-            type="button"
-            className="mt-2 block underline"
-            onClick={async () => {
-              try {
-                const url = URL.createObjectURL(await exportLibrary(account.id))
-                const link = document.createElement('a')
-                link.href = url
-                link.download = 'skill-layer-library.json'
-                link.click()
-                setTimeout(() => URL.revokeObjectURL(url), 1000)
-              } catch (error) {
-                toast.error(
-                  error instanceof Error
-                    ? error.message
-                    : 'Your library could not be exported.',
-                )
-              }
-            }}
-          >
-            Export library
-          </button>
-          <label className="mt-2 block cursor-pointer underline">
-            Choose library to restore
+        <div className="mt-6 border-border border-t pt-4">
+          <p className="flex items-center gap-2.5 px-3 text-sm">
+            <span
+              aria-hidden="true"
+              className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground text-xs uppercase"
+            >
+              {account.name.slice(0, 1)}
+            </span>
+            <span className="min-w-0 truncate text-muted-foreground">
+              {`Signed in as ${account.name}`}
+            </span>
+          </p>
+          <div className="mt-2 flex flex-col">
+            <Button
+              variant="ghost"
+              size="small"
+              className="justify-start"
+              onClick={async () => {
+                try {
+                  const url = URL.createObjectURL(
+                    await exportLibrary(account.id),
+                  )
+                  const link = document.createElement('a')
+                  link.href = url
+                  link.download = 'skill-layer-library.json'
+                  link.click()
+                  setTimeout(() => URL.revokeObjectURL(url), 1000)
+                } catch (error) {
+                  toast.error(
+                    error instanceof Error
+                      ? error.message
+                      : 'Your library could not be exported.',
+                  )
+                }
+              }}
+            >
+              <FileDown aria-hidden="true" /> Export library
+            </Button>
+            <Button
+              ref={restoreRef}
+              variant="ghost"
+              size="small"
+              className="justify-start"
+              onClick={() => fileRef.current?.click()}
+            >
+              <ArchiveRestore aria-hidden="true" /> Restore from file…
+            </Button>
             <input
+              ref={fileRef}
               type="file"
+              tabIndex={-1}
+              aria-hidden="true"
               accept="application/json,.json"
               className="sr-only"
               onChange={async (event) => {
@@ -265,38 +298,41 @@ export function Sidebar({
                 }
               }}
             />
-          </label>
-          {restoreError && <p role="alert">{restoreError}</p>}
-          {restore && (
-            <div className="mt-2">
-              <p>
-                Replace your library with {restore.skills.length} skills and{' '}
-                {restore.collections.length} collections?
+            {restoreError && (
+              <p role="alert" className="px-3 py-1 text-destructive text-sm">
+                {restoreError}
               </p>
-              <button
-                type="button"
-                className="mt-1 underline"
-                onClick={async () => {
-                  if (await onRestore(restore)) setRestore(null)
-                }}
+            )}
+            <form method="post" action="/auth/logout">
+              <input type="hidden" name="account" value={account.id} />
+              <Button
+                type="submit"
+                variant="ghost"
+                size="small"
+                className="w-full justify-start"
               >
-                Confirm replacement
-              </button>
-              <button
-                type="button"
-                className="ml-3 underline"
-                onClick={() => setRestore(null)}
-              >
-                Cancel
-              </button>
-            </div>
+                <LogOut aria-hidden="true" /> Sign out
+              </Button>
+            </form>
+          </div>
+          {restore && (
+            <ConfirmDialog
+              title="Replace your library?"
+              description={`Your current library will be replaced with ${restore.skills.length} ${restore.skills.length === 1 ? 'skill' : 'skills'} and ${restore.collections.length} ${restore.collections.length === 1 ? 'collection' : 'collections'} from the file. Export first if you want to keep a copy.`}
+              confirmLabel="Replace library"
+              triggerRef={restoreRef}
+              removedFocusRef={restoreRef}
+              onConfirm={async () => {
+                const restored = await onRestore(restore)
+                if (restored) {
+                  setRestore(null)
+                  restoreRef.current?.focus()
+                }
+                return restored
+              }}
+              onClose={() => setRestore(null)}
+            />
           )}
-          <form method="post" action="/auth/logout">
-            <input type="hidden" name="account" value={account.id} />
-            <button type="submit" className="mt-2 underline">
-              Sign out
-            </button>
-          </form>
         </div>
       </nav>
     </aside>

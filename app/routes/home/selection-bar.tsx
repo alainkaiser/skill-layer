@@ -34,7 +34,7 @@ export function SelectionBar({
   return (
     <footer
       ref={barRef}
-      className="border-primary/20 border-t bg-canvas/60 py-3"
+      className="selection-rise border-primary/20 border-t bg-canvas/60 py-3"
     >
       <div className="library-container flex flex-wrap items-center justify-between gap-x-3 gap-y-3">
         <div className="flex w-full items-start justify-between gap-3 sm:w-auto sm:flex-1 sm:items-center sm:justify-start">
