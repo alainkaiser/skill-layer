@@ -5,6 +5,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rm,
   symlink,
   unlink,
@@ -152,36 +153,90 @@ test('traversal, encoded traversal, malformed paths, and symlinks cannot escape 
   }
 })
 
-test('CLI help and invalid arguments do not create a library, including through a bin symlink', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'skill-layer-cli-'))
+test('CLI help, version, terminal audit and argument errors', async (t) => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'skill-layer-cli-')))
   temporaryDirectories.push(dir)
-  const dataDir = join(dir, 'unused-data')
+  const home = join(dir, 'home')
+  const project = join(dir, 'project')
+  await mkdir(join(home, '.agents/skills/deploy'), { recursive: true })
+  await writeFile(
+    join(home, '.agents/skills/deploy/SKILL.md'),
+    '---\nname: deploy\ndescription: Ship it\n---\nSteps\n',
+  )
+  await mkdir(join(project, '.claude/skills/deploy'), { recursive: true })
+  await writeFile(
+    join(project, '.claude/skills/deploy/SKILL.md'),
+    '---\nname: deploy\ndescription: Ship it\n---\nOther steps\n',
+  )
   const cli = fileURLToPath(new URL('./cli.js', import.meta.url))
-  const env = { ...process.env, SKILL_LAYER_DATA_DIR: dataDir, PORT: '0' }
+  const env = { ...process.env, HOME: home, PORT: '0', NO_COLOR: '1' }
   const help = await run(process.execPath, [cli, '--help'], { env })
-  assert.match(help.stdout, /Usage: skill-layer/)
+  assert.match(help.stdout, /skill-layer audit \[--project PATH/)
+  assert.match(
+    (await run(process.execPath, [cli, '-v'], { env })).stdout,
+    /^\d+\.\d+\.\d+\n$/,
+  )
+  const text = await run(process.execPath, [cli, 'audit'], {
+    env,
+    cwd: project,
+  })
+  assert.match(text.stdout, /1 skill name to review/)
+  assert.match(text.stdout, /~\/\.agents\/skills\/deploy\/SKILL\.md/)
+  assert.match(text.stdout, /\.claude\/skills\/deploy\/SKILL\.md/)
+  const json = await run(
+    process.execPath,
+    [cli, 'audit', '--user-only', '--json'],
+    { env, cwd: project },
+  )
+  const report = parseAuditReport(JSON.parse(json.stdout))
+  assert.equal(report.projectPath, null)
+  assert.equal(report.entries.length, 1)
+  await mkdir(join(home, 'work'))
+  const tilde = await run(
+    process.execPath,
+    [cli, 'audit', '--project=~/work', '--json'],
+    { env },
+  )
+  assert.equal(
+    parseAuditReport(JSON.parse(tilde.stdout)).projectPath,
+    join(home, 'work'),
+  )
+  for (const [args, message] of [
+    [['--port', '65536', '--no-open'], /Port must be an integer/],
+    [['--unexpected'], /Unknown option/],
+    [['status'], /Unknown command 'status'/],
+    [['audit', '--port', '1'], /--port applies to the browser audit/],
+    [['--json'], /--json applies to skill-layer audit/],
+    [['audit', '--project', project, '--user-only'], /either --project/],
+    [['audit', '--project', home], /separate from your home folder/],
+  ] as const)
+    await assert.rejects(
+      run(process.execPath, [cli, ...args], { env }),
+      message,
+    )
+  const busy = await fixture(t)
   await assert.rejects(
-    run(process.execPath, [cli, '--port', '65536', '--no-open'], { env }),
-    /Port must be an integer/,
+    run(
+      process.execPath,
+      [cli, '--port', new URL(busy.url).port, '--no-open'],
+      { env },
+    ),
+    /Port \d+ is already in use\. Choose another with --port/,
   )
   await assert.rejects(
-    run(process.execPath, [cli, '--unexpected'], { env }),
-    /Unknown option/,
+    run(process.execPath, [cli, '--no-open'], {
+      env: { ...env, PORT: new URL(busy.url).port },
+    }),
+    /from the PORT environment variable is already in use/,
   )
   if (process.platform !== 'win32') {
     const bin = join(dir, 'skill-layer')
     await symlink(cli, bin)
     assert.match(
       (await run(process.execPath, [bin, '--help'], { env })).stdout,
-      /Usage: skill-layer/,
+      /Usage:/,
     )
   }
-  await assert.rejects(readFile(join(dataDir, 'library.json')), {
-    code: 'ENOENT',
-  })
-  await assert.rejects(readFile(join(dataDir, 'library.lock')), {
-    code: 'ENOENT',
-  })
 })
 
 test('SPA fallback revalidates an index replaced with an outside symlink', {
@@ -433,4 +488,24 @@ test('a new audit replaces a running comparison instead of failing', async (t) =
   )
   assert.equal((await api(app.url, '/api/audit', 'POST', {})).status, 200)
   assert.equal((await comparing).status, 504)
+})
+
+test('audit defaults expose only the launch folder chosen by the CLI', async (t) => {
+  const app = await fixture(t)
+  const empty = await api(app.url, '/api/audit/defaults')
+  assert.deepEqual(await empty.json(), { projectPath: null })
+  assert.equal(
+    (await api(app.url, '/api/audit/defaults', 'POST', {})).status,
+    405,
+  )
+  assert.equal(
+    (await fetch(`${app.url}/api/audit/defaults`)).status,
+    403,
+    'requires the API header',
+  )
+  const staticDir = app.staticDir
+  const launched = await startServer({ staticDir, defaultProject: '/work/app' })
+  t.after(() => launched.close())
+  const response = await api(launched.url, '/api/audit/defaults')
+  assert.deepEqual(await response.json(), { projectPath: '/work/app' })
 })

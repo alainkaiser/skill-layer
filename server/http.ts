@@ -205,6 +205,7 @@ export async function startServer(options: {
   port?: number
   audit?: typeof auditSkills
   compare?: typeof compareCopies
+  defaultProject?: string
 }): Promise<{ url: string; close: () => Promise<void> }> {
   const root = await realpath(options.staticDir)
   const index = await staticFile(root, '/index.html')
@@ -262,6 +263,10 @@ export async function startServer(options: {
           403,
           'API requests require the X-Skill-Layer: 1 header.',
         )
+      if (path === '/api/audit/defaults' && request.method === 'GET') {
+        json(response, 200, { projectPath: options.defaultProject ?? null })
+        return
+      }
       if (
         (path === '/api/audit' || path === '/api/audit/compare') &&
         request.method === 'POST'
@@ -338,7 +343,11 @@ export async function startServer(options: {
         }
         return
       }
-      if (path === '/api/audit' || path === '/api/audit/compare')
+      if (
+        path === '/api/audit' ||
+        path === '/api/audit/compare' ||
+        path === '/api/audit/defaults'
+      )
         throw new HttpError(405, 'Method not allowed.')
       throw new HttpError(404, 'API route not found.')
     }

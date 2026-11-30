@@ -105,7 +105,7 @@ try {
     ['exec', '--prefix', install, '--offline', '--', 'skill-layer', '--help'],
     { cwd: scratch },
   )
-  assert.match(help.stdout, /Usage: skill-layer/)
+  assert.match(help.stdout, /skill-layer audit \[--project PATH/)
   const installedPackage = join(install, 'node_modules/skill-layer')
   const installedManifest = JSON.parse(
     await readFile(join(installedPackage, 'package.json'), 'utf8'),
@@ -165,6 +165,27 @@ try {
       '---\nname: tool\ndescription: Test\n---\nSame\n',
     )
   }
+  const terminal = await run(
+    npm,
+    [
+      'exec',
+      '--prefix',
+      install,
+      '--offline',
+      '--',
+      'skill-layer',
+      'audit',
+      '--user-only',
+      '--json',
+    ],
+    { cwd: scratch, env: { ...process.env, HOME: home, USERPROFILE: home } },
+  )
+  assert.ok(
+    JSON.parse(terminal.stdout).findings.some(
+      (item) => item.kind === 'matching',
+    ),
+    'terminal audit reports the matching fixture',
+  )
   const audit = await api(url, '/api/audit', 'POST', {})
   const finding = audit.findings.find((item) => item.kind === 'matching')
   assert.ok(finding, 'matching local audit fixture')
@@ -194,7 +215,7 @@ try {
   )
   await stop()
   process.stdout.write(
-    'Packaged npm bin, notices, client assets, loopback protection, audit and comparison passed.\n',
+    'Packaged npm bin, notices, client assets, loopback protection, terminal audit, browser audit and comparison passed.\n',
   )
 } finally {
   await stop()
