@@ -207,10 +207,18 @@ export async function startServer(options: {
   compare?: typeof compareCopies
   defaultProject?: string
 }): Promise<{ url: string; close: () => Promise<void> }> {
-  const root = await realpath(options.staticDir)
+  const root = await realpath(options.staticDir).catch((error: unknown) => {
+    if (hasCode(error, 'ENOENT'))
+      throw new Error(
+        `Missing production build: ${options.staticDir}. Run npm run build first.`,
+      )
+    throw error
+  })
   const index = await staticFile(root, '/index.html')
   if (!index)
-    throw new Error(`Missing production build: ${join(root, 'index.html')}`)
+    throw new Error(
+      `Missing production build: ${join(root, 'index.html')}. Run npm run build first.`,
+    )
   let origin = ''
   let closing: Promise<void> | undefined
   const resolutions = new Set<AbortController>()

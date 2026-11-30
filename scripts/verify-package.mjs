@@ -128,6 +128,26 @@ try {
     'SIL OPEN FONT LICENSE',
   ])
     assert.ok(fontNotices.includes(name), `font notice for ${name}`)
+  const busy = (await import('node:net')).createServer()
+  await new Promise((resolve) => busy.listen(0, '127.0.0.1', resolve))
+  const busyPort = String(busy.address().port)
+  const installedBin = join(
+    install,
+    'node_modules/skill-layer/dist/server/cli.js',
+  )
+  await assert.rejects(
+    run(process.execPath, [installedBin, '--port', busyPort, '--no-open'], {
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+    }),
+    /Port \d+ is already in use\. Choose another with --port/,
+  )
+  await assert.rejects(
+    run(process.execPath, [installedBin, '--no-open'], {
+      env: { ...process.env, HOME: home, USERPROFILE: home, PORT: busyPort },
+    }),
+    /from the PORT environment variable is already in use/,
+  )
+  await new Promise((resolve) => busy.close(resolve))
   const url = await start()
   const page = await fetch(url)
   assert.equal(page.status, 200)

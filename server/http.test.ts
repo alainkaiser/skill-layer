@@ -153,7 +153,7 @@ test('traversal, encoded traversal, malformed paths, and symlinks cannot escape 
   }
 })
 
-test('CLI help, version, terminal audit and argument errors', async (t) => {
+test('CLI help, version, terminal audit and argument errors', async () => {
   const dir = await realpath(await mkdtemp(join(tmpdir(), 'skill-layer-cli-')))
   temporaryDirectories.push(dir)
   const home = join(dir, 'home')
@@ -214,21 +214,6 @@ test('CLI help, version, terminal audit and argument errors', async (t) => {
       run(process.execPath, [cli, ...args], { env }),
       message,
     )
-  const busy = await fixture(t)
-  await assert.rejects(
-    run(
-      process.execPath,
-      [cli, '--port', new URL(busy.url).port, '--no-open'],
-      { env },
-    ),
-    /Port \d+ is already in use\. Choose another with --port/,
-  )
-  await assert.rejects(
-    run(process.execPath, [cli, '--no-open'], {
-      env: { ...env, PORT: new URL(busy.url).port },
-    }),
-    /from the PORT environment variable is already in use/,
-  )
   if (process.platform !== 'win32') {
     const bin = join(dir, 'skill-layer')
     await symlink(cli, bin)
