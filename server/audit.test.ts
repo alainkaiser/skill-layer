@@ -121,7 +121,7 @@ test('Claude precedence is tied to folder names and never inferred for Codex', a
     report.findings.find((finding) => finding.name === 'review')?.kind,
     'conflict',
   )
-  assert.equal(report.roots.length, 8)
+  assert.equal(report.roots.length, 10)
 })
 
 test('broken links and cycles are reported without claiming missing coverage', async (t) => {
@@ -147,7 +147,7 @@ test('broken links and cycles are reported without claiming missing coverage', a
   )
   assert.equal(
     report.roots.filter((root) => root.status === 'missing').length,
-    3,
+    4,
   )
   assert.ok(!JSON.stringify(report).includes('private body'))
 })
@@ -182,7 +182,8 @@ test('scan stays in known and nested project roots and skips skill resources and
     [
       ['claude', 'not-listed'],
       ['codex', 'conditional'],
-      ['cursor', 'conditional'],
+      ['grok-build', 'conditional'],
+      ['grok-build-cli', 'not-listed'],
     ],
   )
   assert.equal(report.nestedSearch.status, 'complete')
@@ -451,6 +452,7 @@ test('a large root cannot starve ordinary skills in later roots', async (t) => {
     claude: 'scanned',
     codex: 'missing',
     cursor: 'missing',
+    grok: 'missing',
   })
   assert.deepEqual(
     report.issues.map((issue) => [issue.kind, issue.rootId]),
@@ -467,10 +469,12 @@ test('parent roots up to the repository and nested project roots follow document
   await mkdir(project, { recursive: true })
   await skill(join(repository, '.claude/skills'), 'repo-claude')
   await skill(join(repository, '.agents/skills'), 'repo-agents')
+  await skill(join(repository, '.grok/skills'), 'repo-grok')
   await skill(join(base, '.claude/skills'), 'above-repository')
   await skill(join(project, '.claude/skills'), 'app-claude')
   await skill(join(project, 'apps/web/.cursor/skills'), 'web-cursor')
   await skill(join(project, 'apps/web/.claude/skills'), 'web-claude')
+  await skill(join(project, 'apps/web/.grok/skills'), 'web-grok')
   const report = parseAuditReport(await scan({ projectPath: project }))
   assert.equal(report.repositoryRoot, await realpath(repository))
   assert.deepEqual(
@@ -480,8 +484,10 @@ test('parent roots up to the repository and nested project roots follow document
     [
       'Parent · repo/packages/.claude/skills',
       'Parent · repo/packages/.agents/skills',
+      'Parent · repo/packages/.grok/skills',
       'Parent · repo/.claude/skills',
       'Parent · repo/.agents/skills',
+      'Parent · repo/.grok/skills',
     ],
   )
   const states = (name: string) =>
@@ -495,33 +501,139 @@ test('parent roots up to the repository and nested project roots follow document
   assert.deepEqual(states('repo-claude'), [
     'claude:expected',
     'codex:not-listed',
-    'cursor:not-listed',
+    'grok-build:not-listed',
+    'grok-build-cli:not-listed',
   ])
   assert.deepEqual(states('repo-agents'), [
     'claude:not-listed',
     'codex:expected',
-    'cursor:not-listed',
+    'grok-build:not-listed',
+    'grok-build-cli:not-listed',
+  ])
+  assert.deepEqual(states('repo-grok'), [
+    'claude:not-listed',
+    'codex:not-listed',
+    'grok-build:not-listed',
+    'grok-build-cli:expected',
   ])
   assert.deepEqual(states('app-claude'), [
     'claude:expected',
     'codex:not-listed',
-    'cursor:expected',
+    'grok-build:expected',
+    'grok-build-cli:expected',
   ])
   assert.deepEqual(states('web-cursor'), [
     'claude:not-listed',
     'codex:not-listed',
-    'cursor:conditional',
+    'grok-build:conditional',
+    'grok-build-cli:not-listed',
   ])
   assert.deepEqual(states('web-claude'), [
     'claude:conditional',
     'codex:not-listed',
-    'cursor:not-listed',
+    'grok-build:not-listed',
+    'grok-build-cli:not-listed',
   ])
-  assert.match(
-    report.entries.find((entry) => entry.name === 'web-cursor')?.visibility[2]
-      .reason ?? '',
-    /apps\/web/,
+  assert.deepEqual(states('web-grok'), [
+    'claude:not-listed',
+    'codex:not-listed',
+    'grok-build:not-listed',
+    'grok-build-cli:conditional',
+  ])
+  const reason = (name: string, harness: string) =>
+    report.entries
+      .find((entry) => entry.name === name)
+      ?.visibility.find((item) => item.harness === harness)?.reason
+  assert.match(reason('web-cursor', 'grok-build') ?? '', /apps\/web/)
+  assert.match(reason('web-grok', 'grok-build-cli') ?? '', /apps\/web/)
+})
+
+test('Grok Build and the Grok Build CLI read their own documented folders', async (t) => {
+  const { home, project, skill, scan } = await fixture(t)
+  await skill(join(home, '.agents/skills'), 'user-agents')
+  await skill(join(home, '.claude/skills'), 'user-claude')
+  await skill(join(home, '.codex/skills'), 'user-codex')
+  await skill(join(home, '.cursor/skills'), 'user-cursor')
+  await skill(join(home, '.grok/skills'), 'user-grok')
+  await skill(join(project, '.agents/skills'), 'project-agents')
+  await skill(join(project, '.claude/skills'), 'project-claude')
+  await skill(join(project, '.codex/skills'), 'project-codex')
+  await skill(join(project, '.cursor/skills'), 'project-cursor')
+  await skill(join(project, '.grok/skills'), 'project-grok')
+  const report = parseAuditReport(await scan({ projectPath: project }))
+  const states = Object.fromEntries(
+    report.entries.map((entry) => [
+      entry.name,
+      entry.visibility.map((item) => item.state).join(' '),
+    ]),
   )
+  assert.deepEqual(states, {
+    'user-agents': 'not-listed expected expected expected',
+    'user-claude': 'expected not-listed expected expected',
+    'user-codex': 'not-listed unknown expected not-listed',
+    'user-cursor': 'not-listed not-listed expected not-listed',
+    'user-grok': 'not-listed not-listed not-listed expected',
+    'project-agents': 'not-listed expected expected not-listed',
+    'project-claude': 'expected not-listed expected expected',
+    'project-codex': 'not-listed unknown expected not-listed',
+    'project-cursor': 'not-listed not-listed expected not-listed',
+    'project-grok': 'not-listed not-listed not-listed expected',
+  })
+})
+
+test('Grok Build CLI frontmatter rules differ from Claude Code and Grok Build', async (t) => {
+  const { home, scan } = await fixture(t)
+  async function write(root: string, name: string, fields: string) {
+    const directory = join(home, root, name)
+    await mkdir(directory, { recursive: true })
+    await writeFile(
+      join(directory, 'SKILL.md'),
+      `---\nname: ${name.split('/').at(-1)}\ndescription: Example\n${fields}---\nBody\n`,
+    )
+  }
+  await write('.grok/skills', 'hidden', 'user-invocable: false\n')
+  await write('.claude/skills', 'loose', 'user-invocable: yes\n')
+  await write(
+    '.grok/skills',
+    'scoped',
+    'paths: src/**\ndisable-model-invocation: true\n',
+  )
+  await write('.agents/skills', 'legacy', 'globs: src/**\n')
+  await write('.grok/skills', 'category/deep', '')
+  const report = parseAuditReport(await scan())
+  const tool = (name: string, harness: string) => {
+    const item = report.entries
+      .find((entry) => entry.name === name)
+      ?.visibility.find((visibility) => visibility.harness === harness)
+    return item && [item.state, item.reason, item.note]
+  }
+  assert.deepEqual(tool('hidden', 'grok-build-cli'), [
+    'disabled',
+    'user-invocable isn’t true, which hides it from you and the model',
+    '',
+  ])
+  assert.equal(tool('loose', 'claude')?.[0], 'expected')
+  assert.equal(tool('loose', 'grok-build')?.[0], 'expected')
+  assert.equal(tool('loose', 'grok-build-cli')?.[0], 'disabled')
+  assert.deepEqual(tool('scoped', 'grok-build-cli'), [
+    'expected',
+    'User skills',
+    'Manual only (disable-model-invocation); Hidden until a matching file is touched',
+  ])
+  assert.equal(
+    tool('legacy', 'grok-build')?.[2],
+    'Surfaced only for matching paths',
+  )
+  assert.deepEqual(tool('legacy', 'grok-build-cli'), [
+    'expected',
+    'User skills',
+    '',
+  ])
+  assert.deepEqual(tool('deep', 'grok-build-cli'), [
+    'unknown',
+    'Nested folder layout isn’t documented',
+    '',
+  ])
 })
 
 test('explicit Codex and Claude settings mark disabled or manual copies', async (t) => {
@@ -679,7 +791,7 @@ test('Claude precedence orders enterprise, personal and project copies while Cod
   assert.ok(review)
   assert.deepEqual(
     nameResolution(review, report.entries).map((item) => item.harness),
-    ['codex', 'cursor'],
+    ['codex', 'grok-build'],
   )
   assert.match(
     nameResolution(review, report.entries)[0].note,
@@ -712,7 +824,7 @@ test('portability checks report independent metadata problems without rejecting 
       .map((issue) => `${issue.kind}: ${issue.message}`)
   assert.equal(report.entries.length, 2)
   assert.deepEqual(messages('My Skill'), [
-    'portability: Name uses characters other than lowercase letters, numbers and single inner hyphens. The Agent Skills format and Cursor require that form.',
+    'portability: Name uses characters other than lowercase letters, numbers and single inner hyphens. The Agent Skills format and Grok Build require that form.',
     'portability: Description is 1,100 characters; the Agent Skills format allows 1,024.',
   ])
   const typed = messages('typed')

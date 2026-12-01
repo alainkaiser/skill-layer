@@ -7,6 +7,8 @@ export type SkillFlags = {
   manualOnly: boolean
   hiddenFromMenu: boolean
   pathScoped: boolean
+  userInvocableNotTrue: boolean
+  pathsField: boolean
 }
 export type SkillMetadata = {
   name: string
@@ -17,7 +19,7 @@ export type SkillMetadata = {
 }
 
 const specName = /^[\p{Ll}\p{Nd}]+(?:-[\p{Ll}\p{Nd}]+)*$/u
-const cursorColors = [
+const grokBuildColors = [
   'default',
   'green',
   'cyan',
@@ -50,7 +52,13 @@ function isStringList(value: unknown): boolean {
 
 /** Parses SKILL.md frontmatter and reports every independent metadata or portability problem. */
 export function readMetadata(content: string, folder: string): SkillMetadata {
-  const flags = { manualOnly: false, hiddenFromMenu: false, pathScoped: false }
+  const flags: SkillFlags = {
+    manualOnly: false,
+    hiddenFromMenu: false,
+    pathScoped: false,
+    userInvocableNotTrue: false,
+    pathsField: false,
+  }
   const match = /^﻿?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content)
   const result = (
     problems: SkillProblem[],
@@ -68,7 +76,7 @@ export function readMetadata(content: string, folder: string): SkillMetadata {
       {
         kind: 'metadata',
         message:
-          'No YAML frontmatter. Claude Code falls back to the folder name and first line; Codex, Cursor and the Agent Skills format require name and description.',
+          'No YAML frontmatter. Claude Code and the Grok Build CLI fall back to the folder name and the start of the body; Codex, Grok Build and the Agent Skills format require name and description.',
       },
     ])
   if (Buffer.byteLength(match[1]) > 32_768)
@@ -110,7 +118,7 @@ export function readMetadata(content: string, folder: string): SkillMetadata {
   )
     metadata(
       fields.name === undefined
-        ? 'No name field. Claude Code uses the folder name; Codex, Cursor and the Agent Skills format require name.'
+        ? 'No name field. Claude Code and the Grok Build CLI use the folder name; Codex, Grok Build and the Agent Skills format require name.'
         : 'Invalid name (not text, empty, too long, or containing control or invisible characters). The folder name is used for this comparison.',
     )
   else {
@@ -125,18 +133,18 @@ export function readMetadata(content: string, folder: string): SkillMetadata {
       )
     if (!specName.test(name))
       portability(
-        'Name uses characters other than lowercase letters, numbers and single inner hyphens. The Agent Skills format and Cursor require that form.',
+        'Name uses characters other than lowercase letters, numbers and single inner hyphens. The Agent Skills format and Grok Build require that form.',
       )
     if (name !== folder)
       metadata(
-        `Declared name "${name}" differs from folder "${folder}". The Agent Skills format and Cursor expect them to match; naming and discovery can vary between tools.`,
+        `Declared name "${name}" differs from folder "${folder}". The Agent Skills format and Grok Build expect them to match; naming and discovery can vary between tools.`,
       )
   }
 
   const description = fields.description
   if (typeof description !== 'string' || !description.trim())
     metadata(
-      'Missing description. Codex, Cursor and the Agent Skills format require one; Claude Code falls back to the first line of the body.',
+      'Missing description. Codex, Grok Build and the Agent Skills format require one; Claude Code falls back to the first line of the body and the Grok Build CLI to its first paragraph.',
     )
   else {
     if (description.length > 1024)
@@ -182,6 +190,7 @@ export function readMetadata(content: string, folder: string): SkillMetadata {
   for (const key of ['paths', 'globs'])
     if (key in fields) {
       flags.pathScoped = true
+      if (key === 'paths') flags.pathsField = true
       if (!isStringList(fields[key]))
         portability(
           `${key} should be a comma-separated string or a list of patterns.`,
@@ -198,7 +207,10 @@ export function readMetadata(content: string, folder: string): SkillMetadata {
       field === false ||
       (typeof text === 'string' && /^(?:no|off|0)$/i.test(text))
     if (key === 'disable-model-invocation') flags.manualOnly = enabled
-    else flags.hiddenFromMenu = disabled
+    else {
+      flags.hiddenFromMenu = disabled
+      flags.userInvocableNotTrue = field !== true
+    }
     if (typeof field === 'boolean') continue
     portability(
       typeof text === 'string' && claudeBooleans.test(text)
@@ -208,10 +220,11 @@ export function readMetadata(content: string, folder: string): SkillMetadata {
   }
   if (
     'color' in fields &&
-    (typeof fields.color !== 'string' || !cursorColors.includes(fields.color))
+    (typeof fields.color !== 'string' ||
+      !grokBuildColors.includes(fields.color))
   )
     portability(
-      `Cursor accepts these color values: ${cursorColors.join(', ')}.`,
+      `Grok Build accepts these color values: ${grokBuildColors.join(', ')}.`,
     )
   return result(problems, fields, name)
 }

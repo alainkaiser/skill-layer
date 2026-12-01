@@ -11,12 +11,13 @@ import {
   resolve,
   sep,
 } from 'node:path'
-import type {
-  AuditEntry,
-  AuditFinding,
-  AuditIssue,
-  AuditReport,
-  AuditRoot,
+import {
+  type AuditEntry,
+  type AuditFinding,
+  type AuditIssue,
+  type AuditReport,
+  type AuditRoot,
+  rootLocations,
 } from '../shared/audit.js'
 import { hasControlCharacters } from '../shared/library-schema.js'
 import { HttpError, hasCode } from './errors.js'
@@ -56,7 +57,7 @@ const ignored = new Set([
   'dist',
   '__pycache__',
 ])
-const locations = ['agents', 'claude', 'codex', 'cursor'] as const
+const nestedLocations = ['agents', 'claude', 'cursor', 'grok'] as const
 
 export type SystemRoot = Pick<AuditRoot, 'path' | 'location' | 'label'>
 
@@ -300,7 +301,7 @@ export async function auditSkills(
     ['project', project],
   ] as const) {
     if (!base) continue
-    for (const location of locations)
+    for (const location of rootLocations)
       addRoot({
         label: `${scope === 'user' ? 'User' : 'Project'} · .${location}/skills`,
         path: resolve(base, `.${location}`, 'skills'),
@@ -312,7 +313,7 @@ export async function auditSkills(
   if (project && repository && repository !== project) {
     let directory = dirname(project)
     while (inside(repository, directory) || directory === repository) {
-      for (const location of ['claude', 'agents'] as const)
+      for (const location of ['claude', 'agents', 'grok'] as const)
         addRoot({
           label: `Parent · ${relative(dirname(repository), directory)}/.${location}/skills`,
           path: join(directory, `.${location}`, 'skills'),
@@ -726,7 +727,10 @@ export async function auditSkills(
   }
 }
 
-type NestedRoot = { area: string; location: 'agents' | 'claude' | 'cursor' }
+type NestedRoot = {
+  area: string
+  location: (typeof nestedLocations)[number]
+}
 
 /**
  * Finds skill folders inside nested project folders without following links,
@@ -762,12 +766,10 @@ async function findNestedRoots(
                 'Nested project folders were searched only partly (20,000-entry limit). Skill folders deeper in the project may be missing from this report.',
             }
           if (!child.isDirectory()) continue
-          if (
-            next.depth > 0 &&
-            (child.name === '.agents' ||
-              child.name === '.claude' ||
-              child.name === '.cursor')
-          ) {
+          const location = nestedLocations.find(
+            (item) => child.name === `.${item}`,
+          )
+          if (next.depth > 0 && location) {
             try {
               if (
                 (
@@ -776,7 +778,7 @@ async function findNestedRoots(
               ) {
                 roots.push({
                   area: relative(project, next.directory).split(sep).join('/'),
-                  location: child.name.slice(1) as NestedRoot['location'],
+                  location,
                 })
                 if (roots.length >= limits.nestedRoots)
                   return {

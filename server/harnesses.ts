@@ -1,7 +1,12 @@
 import { realpath } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import type { AuditRoot, SettingsSource, Visibility } from '../shared/audit.js'
-import { harnesses } from '../shared/audit.js'
+import {
+  type AuditRoot,
+  type Harness,
+  harnesses,
+  type SettingsSource,
+  type Visibility,
+} from '../shared/audit.js'
 import { rootRules } from '../shared/harnesses.js'
 import { hasCode } from './errors.js'
 import { inspectFile, readInspected } from './files.js'
@@ -277,6 +282,122 @@ function tildePath(path: string, home: string) {
   return path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path
 }
 
+type Reading = Omit<Visibility, 'harness'>
+type Interpreter = (
+  rule: Pick<Reading, 'state' | 'reason'>,
+  skill: SkillContext,
+  settings: HarnessSettings,
+  home: string,
+) => Reading
+
+const nestedLayout = 'Nested folder layout isn’t documented'
+const manualOnly = 'Manual only (disable-model-invocation)'
+
+const interpreters: Record<Harness, Interpreter> = {
+  claude: ({ state, reason }, skill, settings, home) => {
+    if (skill.synced) reason = 'Synced from claude.ai'
+    else if (skill.depth > 1) {
+      state = 'unknown'
+      reason = nestedLayout
+    } else if (skill.directoryName.toLowerCase() === 'synced')
+      return {
+        state: 'not-listed',
+        reason: 'Claude Code skips skill folders named synced',
+        note: '',
+      }
+    const names = new Set([
+      skill.name.toLowerCase(),
+      skill.directoryName.toLowerCase(),
+    ])
+    const notes: string[] = []
+    const index = settings.claude.findIndex((file) =>
+      [...names].some((name) => file.overrides?.has(name)),
+    )
+    if (index >= 0) {
+      const file = settings.claude[index]
+      const value =
+        [...names].map((name) => file.overrides?.get(name)).find(Boolean) ?? ''
+      const shadowed = settings.claude
+        .slice(0, index)
+        .some((other) => other.overrides)
+      const where = `skillOverrides in ${tildePath(file.file, home)}${shadowed ? '; a higher-precedence settings file also defines skillOverrides' : ''}`
+      if (value === 'off') {
+        state = 'disabled'
+        reason = `Set to off by ${where}`
+      } else if (value === 'user-invocable-only')
+        notes.push(`Manual only (${where})`)
+      else if (value === 'name-only')
+        notes.push(`Listed by name only (${where})`)
+    }
+    const denied = settings.claude.find(
+      (file) =>
+        file.deny.all || [...names].some((name) => file.deny.names.has(name)),
+    )
+    if (denied)
+      notes.push(
+        `Claude’s Skill use is denied by ${denied.deny.all ?? [...names].map((name) => denied.deny.names.get(name)).find(Boolean)} in ${tildePath(denied.file, home)}`,
+      )
+    if (skill.flags.manualOnly) notes.push(manualOnly)
+    if (skill.flags.hiddenFromMenu) notes.push('Hidden from the / menu')
+    if (skill.flags.pathScoped) notes.push('Automatic use limited by paths')
+    return { state, reason, note: notes.join('; ') }
+  },
+  codex: ({ state, reason }, skill, settings) => {
+    if (skill.depth > 1 && state !== 'unknown') {
+      state = 'unknown'
+      reason = nestedLayout
+    }
+    if (
+      settings.codexDisabled.has(skill.path) ||
+      settings.codexDisabled.has(skill.target)
+    ) {
+      state = 'disabled'
+      reason = 'enabled = false in ~/.codex/config.toml'
+    }
+    return {
+      state,
+      reason,
+      note: skill.codexManualOnly
+        ? 'Explicit use only (agents/openai.yaml)'
+        : '',
+    }
+  },
+  'grok-build': ({ state, reason }, skill) => ({
+    state,
+    reason:
+      skill.depth > 1
+        ? `${reason}; Grok Build walks skill folders recursively`
+        : reason,
+    note: [
+      skill.flags.manualOnly && manualOnly,
+      skill.flags.pathScoped && 'Surfaced only for matching paths',
+    ]
+      .filter(Boolean)
+      .join('; '),
+  }),
+  'grok-build-cli': ({ state, reason }, skill) => {
+    if (skill.depth > 1 && state !== 'unknown') {
+      state = 'unknown'
+      reason = nestedLayout
+    }
+    if (skill.flags.userInvocableNotTrue) {
+      state = 'disabled'
+      reason =
+        'user-invocable isn’t true, which hides it from you and the model'
+    }
+    return {
+      state,
+      reason,
+      note: [
+        skill.flags.manualOnly && manualOnly,
+        skill.flags.pathsField && 'Hidden until a matching file is touched',
+      ]
+        .filter(Boolean)
+        .join('; '),
+    }
+  },
+}
+
 /** Documented discovery for one copy. It describes expected visibility, never session activity. */
 export function interpretSkill(
   skill: SkillContext,
@@ -293,76 +414,15 @@ export function interpretSkill(
         reason: 'Not a documented location for this tool',
         note: '',
       }
-    let [state, reason] = rule
-    reason = reason.replace('{area}', () => skill.area)
-    const notes: string[] = []
-    if (harness === 'claude') {
-      if (skill.synced) reason = 'Synced from claude.ai'
-      else if (skill.depth > 1) {
-        state = 'unknown'
-        reason = 'Nested folder layout isn’t documented'
-      } else if (skill.directoryName.toLowerCase() === 'synced') {
-        state = 'not-listed'
-        reason = 'Claude Code skips skill folders named synced'
-      }
-    } else if (harness === 'codex' && skill.depth > 1 && state !== 'unknown') {
-      state = 'unknown'
-      reason = 'Nested folder layout isn’t documented'
-    } else if (harness === 'cursor' && skill.depth > 1)
-      reason = `${reason}; Cursor walks skill folders recursively`
-    if (state === 'not-listed') return { harness, state, reason, note: '' }
-    const names = new Set([
-      skill.name.toLowerCase(),
-      skill.directoryName.toLowerCase(),
-    ])
-    if (harness === 'claude') {
-      const index = settings.claude.findIndex((file) =>
-        [...names].some((name) => file.overrides?.has(name)),
-      )
-      if (index >= 0) {
-        const file = settings.claude[index]
-        const value =
-          [...names].map((name) => file.overrides?.get(name)).find(Boolean) ??
-          ''
-        const shadowed = settings.claude
-          .slice(0, index)
-          .some((other) => other.overrides)
-        const where = `skillOverrides in ${tildePath(file.file, home)}${shadowed ? '; a higher-precedence settings file also defines skillOverrides' : ''}`
-        if (value === 'off') {
-          state = 'disabled'
-          reason = `Set to off by ${where}`
-        } else if (value === 'user-invocable-only')
-          notes.push(`Manual only (${where})`)
-        else if (value === 'name-only')
-          notes.push(`Listed by name only (${where})`)
-      }
-      const denied = settings.claude.find(
-        (file) =>
-          file.deny.all || [...names].some((name) => file.deny.names.has(name)),
-      )
-      if (denied)
-        notes.push(
-          `Claude’s Skill use is denied by ${denied.deny.all ?? [...names].map((name) => denied.deny.names.get(name)).find(Boolean)} in ${tildePath(denied.file, home)}`,
-        )
-      if (skill.flags.manualOnly)
-        notes.push('Manual only (disable-model-invocation)')
-      if (skill.flags.hiddenFromMenu) notes.push('Hidden from the / menu')
-      if (skill.flags.pathScoped) notes.push('Automatic use limited by paths')
-    } else if (harness === 'codex') {
-      if (
-        settings.codexDisabled.has(skill.path) ||
-        settings.codexDisabled.has(skill.target)
-      ) {
-        state = 'disabled'
-        reason = 'enabled = false in ~/.codex/config.toml'
-      }
-      if (skill.codexManualOnly)
-        notes.push('Explicit use only (agents/openai.yaml)')
-    } else {
-      if (skill.flags.manualOnly)
-        notes.push('Manual only (disable-model-invocation)')
-      if (skill.flags.pathScoped) notes.push('Surfaced only for matching paths')
+    const [state, reason] = rule
+    return {
+      harness,
+      ...interpreters[harness](
+        { state, reason: reason.replace('{area}', () => skill.area) },
+        skill,
+        settings,
+        home,
+      ),
     }
-    return { harness, state, reason, note: notes.join('; ') }
   })
 }

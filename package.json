@@ -56,13 +56,14 @@
     "type": "git",
     "url": "git+https://github.com/alainkaiser/skill-layer.git"
   },
-  "description": "See which agent skills Claude Code, Codex and Cursor can find on your machine: a read-only local audit with folder comparison and fix prompts.",
+  "description": "See which agent skills Claude Code, Codex, Grok Build (formerly Cursor) and the Grok Build CLI can find on your machine: a read-only local audit with folder comparison and fix prompts.",
   "keywords": [
     "agent-skills",
     "skills",
     "claude-code",
     "codex",
     "cursor",
+    "grok-build",
     "audit",
     "cli"
   ],
