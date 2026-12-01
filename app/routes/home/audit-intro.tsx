@@ -14,7 +14,7 @@ export function AuditIntro() {
             <h2 className="font-semibold">Open the interactive report</h2>
             <p className="field-copy mt-1 text-muted-foreground">
               In a terminal, go to the project folder where you start Claude
-              Code, Codex or Cursor, then run:
+              Code, Codex or Grok Build, then run:
             </p>
             <div className="mt-3">
               <CopyCommand command="npx skill-layer" />

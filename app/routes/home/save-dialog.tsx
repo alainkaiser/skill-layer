@@ -4,6 +4,7 @@ import { Button } from '~/components/ui/button'
 import { Checkbox } from '~/components/ui/checkbox'
 import { Dialog, DialogClose, DialogContent } from '~/components/ui/dialog'
 import { Form } from '~/components/ui/field'
+import { Path } from '~/components/ui/path'
 import type { Collection, Skill, SkillReference } from '~/data/library'
 import { resolveSource } from '~/lib/api'
 import {
@@ -348,6 +349,9 @@ export function SaveDialog({
                           >
                             {skill.title}
                           </label>
+                          <p className="wrap-anywhere font-mono text-muted-foreground text-xs">
+                            <Path value={skill.source} />
+                          </p>
                           <SkillDescription
                             name={skill.title}
                             description={skill.description}

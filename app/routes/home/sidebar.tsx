@@ -74,7 +74,7 @@ export function Sidebar({
     count: number
   }[]
   return (
-    <aside className="shrink-0 border-border border-b bg-canvas max-md:max-h-[65dvh] max-md:overflow-y-auto md:flex md:w-52 md:flex-col md:border-r md:border-b-0">
+    <aside className="shrink-0 border-border border-b bg-canvas max-md:max-h-[65dvh] max-md:overflow-y-auto md:flex md:w-60 md:flex-col md:border-r md:border-b-0">
       <div className="flex h-16 items-center justify-between px-5 md:h-[92px]">
         <button
           ref={homeRef}
@@ -83,7 +83,7 @@ export function Sidebar({
           className="focus-ring rounded-sm text-left"
         >
           <span className="block font-semibold text-xl tracking-[-0.04em]">
-            skill layer<span className="text-primary">.</span>
+            skill layer<span className="text-accent-foreground">.</span>
           </span>
           <span className="mt-0.5 hidden text-muted-foreground text-xs md:block">
             Your personal skill library
@@ -108,7 +108,10 @@ export function Sidebar({
       <nav
         id="library-navigation"
         aria-label="Library"
-        className={cn('flex-1 px-3 pb-5 md:block', !expanded && 'hidden')}
+        className={cn(
+          'flex-1 px-3 pb-5 md:flex md:flex-col',
+          !expanded && 'hidden',
+        )}
       >
         <div className="space-y-1">
           {links.map(({ kind, label, icon: Icon, count }) => (
@@ -118,7 +121,7 @@ export function Sidebar({
               onClick={() => navigate({ kind })}
               aria-current={view.kind === kind ? 'page' : undefined}
               className={cn(
-                'touch-target focus-ring flex h-10 w-full items-center gap-2.5 rounded-md pointer-coarse:pr-13 pr-11 pl-3 text-left font-medium transition-colors duration-150 md:h-9',
+                'touch-target focus-ring flex h-10 w-full items-center gap-2.5 rounded-lg pointer-coarse:pr-13 pr-11 pl-3 text-left font-medium transition-colors duration-150 md:h-9',
                 view.kind === kind
                   ? 'bg-accent text-accent-foreground'
                   : 'text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -150,7 +153,7 @@ export function Sidebar({
               <div
                 key={collection.id}
                 className={cn(
-                  'flex pointer-coarse:min-h-12 items-center rounded-md font-medium',
+                  'flex pointer-coarse:min-h-12 items-center rounded-lg font-medium',
                   view.kind === 'collection' && view.id === collection.id
                     ? 'bg-accent text-accent-foreground'
                     : 'text-muted-foreground',
@@ -167,11 +170,11 @@ export function Sidebar({
                       ? 'page'
                       : undefined
                   }
-                  className="focus-ring flex min-h-10 pointer-coarse:min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-md py-1.5 pr-1 pl-3 text-left transition-colors duration-150 hover:bg-muted/60 hover:text-foreground md:min-h-9"
+                  className="focus-ring flex min-h-10 pointer-coarse:min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-lg py-1.5 pr-1 pl-3 text-left transition-colors duration-150 hover:bg-muted/60 hover:text-foreground md:min-h-9"
                 >
                   <Folder className="size-4 shrink-0" aria-hidden="true" />
                   <span
-                    className="line-clamp-2 min-w-0 flex-1 break-words"
+                    className="min-w-0 flex-1 truncate"
                     title={collection.name}
                   >
                     {collection.name}
@@ -215,7 +218,7 @@ export function Sidebar({
             onClick={() => navigate({ kind: 'audit' })}
             aria-current={view.kind === 'audit' ? 'page' : undefined}
             className={cn(
-              'touch-target focus-ring flex h-10 w-full items-center gap-2.5 rounded-md px-3 text-left font-medium transition-colors duration-150 md:h-9',
+              'touch-target focus-ring flex h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left font-medium transition-colors duration-150 md:h-9',
               view.kind === 'audit'
                 ? 'bg-accent text-accent-foreground'
                 : 'text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -225,7 +228,7 @@ export function Sidebar({
             Local audit
           </button>
         </div>
-        <div className="mt-6 border-border border-t pt-4">
+        <div className="mt-6 border-border border-t pt-4 md:mt-auto">
           <p className="flex items-center gap-2.5 px-3 text-sm">
             <span
               aria-hidden="true"
@@ -252,6 +255,7 @@ export function Sidebar({
                   link.download = 'skill-layer-library.json'
                   link.click()
                   setTimeout(() => URL.revokeObjectURL(url), 1000)
+                  toast.success('Library exported as skill-layer-library.json')
                 } catch (error) {
                   toast.error(
                     error instanceof Error

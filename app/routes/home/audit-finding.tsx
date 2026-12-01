@@ -10,19 +10,25 @@ import type {
   AuditReport,
   CompareFile,
   CompareResult,
+  Harness,
 } from '../../../shared/audit'
+import { harnesses } from '../../../shared/audit'
 import {
   describeState,
   findingPrompt,
   formatBytes,
 } from '../../../shared/fix-prompt'
-import { harnessNames, nameResolution } from '../../../shared/harnesses'
-import { CopiesTable, Disclosure } from './audit-display'
+import {
+  harnessNames,
+  nameResolution,
+  visibleTo,
+} from '../../../shared/harnesses'
+import { CopiesTable, copyLabel, Disclosure } from './audit-display'
 import { CopyPrompt } from './copy-prompt'
 
 const findingDescriptions: Record<AuditFinding['kind'], string> = {
   conflict:
-    'Same name, different SKILL.md. Copies with the same version number are identical; the numbers don’t say which copy is newer or preferred.',
+    'Same name, different SKILL.md. Copies with the same variant number are identical; the numbers don’t say which copy is newer or preferred.',
   matching:
     'Separate files with the same name and identical SKILL.md. Compare copies to check scripts, references and assets too.',
   shared:
@@ -217,16 +223,48 @@ function ComparePanel({
 }
 
 const kindLabels: Partial<Record<AuditFinding['kind'], string>> = {
-  conflict: 'different definitions',
   'claude-precedence': 'Claude Code order',
+}
+
+const undocumentedChoice = new Set<Harness>(['grok-build', 'grok-build-cli'])
+
+function whoReadsWhat(locations: AuditEntry[]) {
+  const groups: { names: string[]; labels: string[]; undocumented: boolean }[] =
+    []
+  for (const harness of harnesses) {
+    const labels = locations.flatMap((entry, index) =>
+      visibleTo(entry, harness) ? [copyLabel(index)] : [],
+    )
+    if (!labels.length) continue
+    const undocumented = labels.length > 1 && undocumentedChoice.has(harness)
+    const same = groups.find(
+      (group) =>
+        group.labels.join() === labels.join() &&
+        group.undocumented === undocumented,
+    )
+    if (same) same.names.push(harnessNames[harness])
+    else groups.push({ names: [harnessNames[harness]], labels, undocumented })
+  }
+  return groups.map(({ names, labels, undocumented }) => {
+    const who = names.join(' and ')
+    if (labels.length === 1)
+      return `${who} ${names.length > 1 ? 'read' : 'reads'} ${labels[0]}`
+    const choice =
+      labels.length === 2
+        ? `${labels[0]} or ${labels[1]}`
+        : `any of ${labels.slice(0, -1).join(', ')} or ${labels.at(-1)}`
+    return `${who} may load ${choice}${undocumented ? `; ${names.length > 1 ? 'their' : 'its'} docs don’t say which` : ''}`
+  })
 }
 
 export function Finding({
   finding,
   report,
+  defaultOpen = false,
 }: {
   finding: AuditFinding
   report: AuditReport
+  defaultOpen?: boolean
 }) {
   const [comparison, setComparison] = useState<CompareResult | null>(null)
   const [comparisonOpen, setComparisonOpen] = useState(false)
@@ -247,6 +285,10 @@ export function Finding({
       ? nameResolution(finding, report.entries)
       : []
   const versions = new Set(locations.map((entry) => entry.contentGroup)).size
+  const notes =
+    finding.kind === 'conflict'
+      ? resolution.filter((item) => !undocumentedChoice.has(item.harness))
+      : resolution
   async function compare() {
     if (comparing) return
     const controller = new AbortController()
@@ -277,6 +319,7 @@ export function Finding({
   }
   return (
     <Disclosure
+      open={defaultOpen}
       className="border-border border-b last:border-b-0"
       summary={
         <span className="flex flex-wrap items-baseline gap-x-2">
@@ -288,11 +331,18 @@ export function Finding({
           )}
         </span>
       }
-      meta={`${locations.length} copies${finding.kind === 'conflict' ? ` · ${versions} versions` : ''}`}
+      meta={`${locations.length} copies${finding.kind === 'conflict' && versions < locations.length ? ` · ${versions} variants` : ''}`}
     >
       <div className="space-y-3">
+        {finding.kind === 'conflict' && (
+          <p className="max-w-[64ch] text-pretty font-medium">
+            {whoReadsWhat(locations).join('. ')}.
+          </p>
+        )}
         <p className="max-w-[64ch] text-muted-foreground">
-          {findingDescriptions[finding.kind]}
+          {finding.kind === 'conflict' && versions === locations.length
+            ? 'Same name, a different SKILL.md in every copy.'
+            : findingDescriptions[finding.kind]}
           {finding.kind === 'shared' &&
             !sameFolder &&
             ' The folders around it are separate, so supporting files can still differ.'}
@@ -302,12 +352,13 @@ export function Finding({
           entries={locations}
           name={finding.name}
           showVersions={
-            finding.kind === 'conflict' || finding.kind === 'claude-precedence'
+            (finding.kind === 'conflict' && versions < locations.length) ||
+            finding.kind === 'claude-precedence'
           }
         />
-        {resolution.length > 0 && (
+        {notes.length > 0 && (
           <ul className="max-w-[64ch] space-y-1">
-            {resolution.map((item) => (
+            {notes.map((item) => (
               <li key={item.harness} className="text-pretty">
                 <span className="font-medium">
                   {harnessNames[item.harness]}:

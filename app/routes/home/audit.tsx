@@ -24,6 +24,7 @@ import {
   findingTitles,
 } from '../../../shared/fix-prompt'
 import {
+  harnessAbbreviations,
   harnessNames,
   rootRules,
   ruleSources,
@@ -69,57 +70,82 @@ function Group({
   )
 }
 
-function Findings({
+function FindingList({
   report,
   kind,
+  defaultOpen = false,
 }: {
   report: AuditReport
   kind: AuditFinding['kind']
+  defaultOpen?: boolean
 }) {
-  const findings = report.findings.filter((finding) => finding.kind === kind)
-  if (!findings.length) return null
+  return report.findings
+    .filter((finding) => finding.kind === kind)
+    .map((finding) => (
+      <Finding
+        key={`${finding.kind}:${finding.entryIds.join(',')}`}
+        finding={finding}
+        report={report}
+        defaultOpen={defaultOpen}
+      />
+    ))
+}
+
+function Findings({
+  report,
+  kind,
+  defaultOpen,
+}: {
+  report: AuditReport
+  kind: AuditFinding['kind']
+  defaultOpen?: boolean
+}) {
+  const count = report.findings.filter(
+    (finding) => finding.kind === kind,
+  ).length
+  if (!count) return null
   return (
-    <Group title={findingTitles[kind]} count={findings.length}>
-      {findings.map((finding) => (
-        <Finding
-          key={`${finding.kind}:${finding.entryIds.join(',')}`}
-          finding={finding}
-          report={report}
-        />
-      ))}
+    <Group title={findingTitles[kind]} count={count}>
+      <FindingList report={report} kind={kind} defaultOpen={defaultOpen} />
     </Group>
+  )
+}
+
+function Reference({
+  summary,
+  count,
+  children,
+}: {
+  summary: string
+  count: number
+  children: ReactNode
+}) {
+  if (!count) return null
+  return (
+    <Disclosure
+      className="border-border border-b"
+      summary={<span className="font-medium">{summary}</span>}
+    >
+      {children}
+    </Disclosure>
   )
 }
 
 function ByTool({ report }: { report: AuditReport }) {
   return (
-    <dl className="mt-6 grid gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-3">
-      {discoveryCounts(report).map(({ harness, skills, counts }) => (
-        <div key={harness} className="bg-background px-4 py-3">
-          <dt className="font-medium">{harnessNames[harness]}</dt>
-          <dd className="mt-0.5">
-            <span className="font-semibold text-xl tabular-nums tracking-tight">
-              {skills}
-            </span>{' '}
-            <span className="text-muted-foreground">
-              {skills === 1 ? 'skill' : 'skills'} expected
-            </span>
-            <span className="mt-0.5 block text-muted-foreground text-xs tabular-nums">
-              {counts.length
-                ? counts
-                    .map(({ state, count }) => `${count} ${state}`)
-                    .join(' · ')
-                : 'No locations found'}{' '}
-              {counts.length
-                ? counts.reduce((sum, { count }) => sum + count, 0) === 1
-                  ? 'location'
-                  : 'locations'
-                : ''}
-            </span>
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div className="py-3">
+      <p className="text-muted-foreground text-xs">
+        Skills each tool should find
+      </p>
+      <dl className="mt-1.5 flex flex-wrap gap-x-6 gap-y-1">
+        {discoveryCounts(report).map(({ harness, skills }) => (
+          <div key={harness} className="flex items-baseline gap-1.5">
+            <dt className="text-muted-foreground">{harnessNames[harness]}</dt>
+            <dd className="font-medium tabular-nums">{skills}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   )
 }
 
@@ -217,8 +243,8 @@ function AllSkills({ report }: { report: AuditReport }) {
     )
     .sort(([a], [b]) => a.localeCompare(b))
   return (
-    <Group title="All skills" count={names.size}>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-64">
           <Search
             aria-hidden="true"
@@ -259,7 +285,28 @@ function AllSkills({ report }: { report: AuditReport }) {
           {shown.length} shown
         </span>
       </div>
-      <ul className="mt-2">
+      <div className="mt-3">
+        <StateLegend />
+      </div>
+      <div
+        aria-hidden="true"
+        className="mt-3 flex items-center gap-3 border-border border-b pb-2 pl-6 text-muted-foreground text-xs"
+      >
+        <span className="flex-1">Skill</span>
+        <span className="w-14 text-right">Copies</span>
+        <span className="flex">
+          {harnesses.map((harness) => (
+            <span
+              key={harness}
+              title={harnessNames[harness]}
+              className="w-9 text-center"
+            >
+              {harnessAbbreviations[harness]}
+            </span>
+          ))}
+        </span>
+      </div>
+      <ul>
         {shown.map(([key, entries]) => (
           <li key={key} className="border-border border-b last:border-b-0">
             <Disclosure
@@ -268,22 +315,25 @@ function AllSkills({ report }: { report: AuditReport }) {
                   <span className="wrap-anywhere min-w-0 flex-1 font-medium">
                     {entries[0].name}
                   </span>
-                  <span className="flex shrink-0 gap-2">
+                  <span className="w-14 text-right text-muted-foreground text-xs tabular-nums">
+                    {entries.length}
+                  </span>
+                  <span className="flex shrink-0">
                     {harnesses.map((harness) => (
-                      <ToolState
-                        key={harness}
-                        harness={harness}
-                        state={
-                          entries.some((entry) => visibleTo(entry, harness))
-                            ? 'expected'
-                            : 'not-listed'
-                        }
-                      />
+                      <span key={harness} className="flex w-9 justify-center">
+                        <ToolState
+                          harness={harness}
+                          state={
+                            entries.some((entry) => visibleTo(entry, harness))
+                              ? 'expected'
+                              : 'not-listed'
+                          }
+                        />
+                      </span>
                     ))}
                   </span>
                 </span>
               }
-              meta={`${entries.length} ${entries.length === 1 ? 'copy' : 'copies'}`}
             >
               <CopiesTable
                 report={report}
@@ -299,7 +349,7 @@ function AllSkills({ report }: { report: AuditReport }) {
           No skills match this filter.
         </p>
       )}
-    </Group>
+    </div>
   )
 }
 
@@ -307,11 +357,9 @@ function ScanDetails({ report }: { report: AuditReport }) {
   const shorten = pathContext(report)
   return (
     <Disclosure
-      className="mt-8 border-border border-t"
-      summary={
-        <span className="font-semibold">Scan locations and settings</span>
-      }
-      meta={`${report.roots.length} locations`}
+      className="border-border border-b"
+      summary={<span className="font-medium">Scan locations and settings</span>}
+      meta={`${report.roots.length} folders checked`}
     >
       <ul className="divide-y divide-border">
         {report.roots.map((root) => {
@@ -384,10 +432,21 @@ function ScanDetails({ report }: { report: AuditReport }) {
 function Results({ report, stale }: { report: AuditReport; stale: boolean }) {
   const summary = auditSummary(report)
   const StatusIcon = summary.clean ? Check : TriangleAlert
-  const review = report.findings.some(
+  const actionable = report.findings.filter(
     (finding) =>
       finding.kind === 'conflict' || finding.kind === 'claude-precedence',
   )
+  const review = actionable.length > 0
+  const openFindings = actionable.length <= 3
+  const matching = report.findings.filter(
+    (finding) => finding.kind === 'matching',
+  ).length
+  const shared = report.findings.filter(
+    (finding) => finding.kind === 'shared',
+  ).length
+  const skillNames = new Set(
+    report.entries.map((entry) => entry.name.toLowerCase()),
+  ).size
   return (
     <section aria-label="Audit results" className="mt-10">
       <div className="flex items-start gap-3">
@@ -402,7 +461,7 @@ function Results({ report, stale }: { report: AuditReport; stale: boolean }) {
           <StatusIcon aria-hidden="true" className="size-4" />
         </span>
         <div className="min-w-0">
-          <h2 className="font-semibold text-xl tracking-tight">
+          <h2 className="font-[520] text-[1.375rem] leading-tight tracking-[-0.015em]">
             {summary.headline}
           </h2>
           <p className="mt-1 text-muted-foreground tabular-nums">
@@ -432,24 +491,54 @@ function Results({ report, stale }: { report: AuditReport; stale: boolean }) {
           see the scan problems below.
         </p>
       )}
-      <ByTool report={report} />
-      <div className="mt-4">
-        <StateLegend />
-      </div>
-      {review || summary.problems || summary.checked ? null : (
-        <p className="mt-8 text-muted-foreground">
-          Nothing needs a decision. Matching copies and shared files are listed
-          below for reference.
+      {review || summary.problems || summary.checked ? (
+        <>
+          <Findings
+            report={report}
+            kind="conflict"
+            defaultOpen={openFindings}
+          />
+          <Findings
+            report={report}
+            kind="claude-precedence"
+            defaultOpen={openFindings}
+          />
+          <SkillChecks report={report} />
+          <ScanProblems report={report} />
+        </>
+      ) : (
+        <p className="mt-6 max-w-[64ch] text-muted-foreground">
+          Nothing needs a decision. Every tool gets one version of each skill it
+          finds.
         </p>
       )}
-      <Findings report={report} kind="conflict" />
-      <Findings report={report} kind="claude-precedence" />
-      <SkillChecks report={report} />
-      <ScanProblems report={report} />
-      <Findings report={report} kind="matching" />
-      <Findings report={report} kind="shared" />
-      <AllSkills report={report} />
-      <ScanDetails report={report} />
+      <section aria-label="No action needed" className="mt-12">
+        <h3 className="flex items-baseline gap-2 border-border border-b pb-2 font-semibold">
+          No action needed
+        </h3>
+        <ByTool report={report} />
+        <div className="border-border border-t">
+          <Reference
+            summary={`${matching} ${matching === 1 ? 'skill has' : 'skills have'} identical copies`}
+            count={matching}
+          >
+            <FindingList report={report} kind="matching" />
+          </Reference>
+          <Reference
+            summary={`${shared} ${shared === 1 ? 'skill shares' : 'skills share'} one folder between tools`}
+            count={shared}
+          >
+            <FindingList report={report} kind="shared" />
+          </Reference>
+          <Reference
+            summary={`All ${skillNames} ${skillNames === 1 ? 'skill' : 'skills'} by tool`}
+            count={skillNames}
+          >
+            <AllSkills report={report} />
+          </Reference>
+        </div>
+        <ScanDetails report={report} />
+      </section>
     </section>
   )
 }
@@ -498,9 +587,9 @@ export function LocalAudit() {
   return (
     <div className="min-h-dvh">
       <header className="border-border border-b bg-canvas">
-        <div className="library-container mx-auto flex h-14 items-center justify-between gap-4">
+        <div className="library-container mx-auto flex h-14 max-w-4xl items-center justify-between gap-4">
           <p className="font-semibold text-lg tracking-[-0.04em]">
-            skill layer<span className="text-primary">.</span>
+            skill layer<span className="text-accent-foreground">.</span>
             <span className="ml-2 font-medium text-muted-foreground text-sm tracking-normal">
               Local audit
             </span>
@@ -511,13 +600,14 @@ export function LocalAudit() {
         </div>
       </header>
       <main className="library-container mx-auto max-w-4xl pt-8 pb-16">
-        <h1 className="font-semibold text-2xl tracking-tight">
+        <h1 className="font-[520] text-[1.75rem] leading-tight tracking-[-0.02em]">
           Which skills will your agents find?
         </h1>
         <p className="mt-2 max-w-[64ch] text-muted-foreground">
-          Checks the skill folders Claude Code, Codex and Cursor read, finds
-          copies that conflict, and compares whole folders. Nothing is
-          installed, changed, or sent anywhere.
+          Checks the skill folders Claude Code, Codex, Grok Build (formerly
+          Cursor) and the Grok Build CLI read, finds copies that conflict, and
+          compares whole folders. Nothing is installed, changed, or sent
+          anywhere.
         </p>
         <Form className="mt-6 max-w-xl" onFormSubmit={() => void scan()}>
           <Field name="project">
@@ -581,19 +671,20 @@ export function LocalAudit() {
         >
           <div className="max-w-[64ch] space-y-3 text-muted-foreground">
             <p>
-              Checks .agents/skills, .claude/skills, .codex/skills, and
-              .cursor/skills in your home folder and the project folder you
-              choose, the .claude and .agents skill folders of its parents up to
-              the Git repository root, nested .agents, .claude and .cursor skill
-              folders inside the project, and the Claude Code managed and Codex
-              admin folders. It follows skill-folder links and reads SKILL.md
-              definitions locally.
+              Checks .agents/skills, .claude/skills, .codex/skills,
+              .cursor/skills and .grok/skills in your home folder and the
+              project folder you choose, the .claude, .agents and .grok skill
+              folders of its parents up to the Git repository root, nested
+              .agents, .claude, .cursor and .grok skill folders inside the
+              project, and the Claude Code managed and Codex admin folders. It
+              follows skill-folder links and reads SKILL.md definitions locally.
             </p>
             <p>
-              Expected discovery uses Claude Code, Codex and Cursor
-              documentation checked {rulesCheckedOn}, and the skill entries in
-              ~/.codex/config.toml and Claude Code’s user, project and local
-              settings. It doesn’t show what a running session has loaded.
+              Expected discovery uses Claude Code, Codex, Grok Build and Grok
+              Build CLI documentation checked {rulesCheckedOn}, and the skill
+              entries in ~/.codex/config.toml and Claude Code’s user, project
+              and local settings. It doesn’t show what a running session has
+              loaded.
             </p>
             <p>
               Compare copies checks complete folders on request: relative paths,

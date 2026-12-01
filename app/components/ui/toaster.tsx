@@ -23,7 +23,7 @@ export function Toaster() {
       }}
       toastOptions={{
         className:
-          'font-sans shadow-[0_12px_32px_-12px_color-mix(in_srgb,var(--color-foreground)_28%,transparent)] [&_[data-icon]]:text-primary',
+          'font-sans shadow-pop [&_[data-icon]]:text-accent-foreground',
       }}
     />
   )

@@ -1,18 +1,26 @@
-import { Check, ClipboardCopy } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import {
+  ArrowUpRight,
+  Bookmark,
+  Check,
+  ClipboardCopy,
+  Folder,
+  Inbox,
+  Link2,
+  RotateCcw,
+} from 'lucide-react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '~/components/ui/button'
-import { linkedCollectionData } from '../../../shared/collection-link'
+import { Path } from '~/components/ui/path'
+import { cn } from '~/lib/cn'
+import {
+  linkedCollectionData,
+  readCollectionLink,
+} from '../../../shared/collection-link'
 
 export const pendingCollectionKey = 'skill-layer:pending-collection'
 
-const collection = [
-  {
-    name: 'frontend-design',
-    source: 'anthropics/skills/skills/frontend-design',
-  },
-  { name: 'canvas-design', source: 'anthropics/skills/skills/canvas-design' },
-  { name: 'impeccable', source: 'pbakaus/impeccable' },
-]
+const repository = 'https://github.com/alainkaiser/skill-layer'
+const skillsCli = 'https://github.com/vercel-labs/skills'
 
 function GitHubMark() {
   return (
@@ -22,16 +30,30 @@ function GitHubMark() {
   )
 }
 
-function SignIn({ size = 'default' }: { size?: 'default' | 'small' }) {
+function Wordmark({ className }: { className?: string }) {
+  return (
+    <span className={cn('font-semibold tracking-[-0.04em]', className)}>
+      skill layer<span className="text-accent-foreground">.</span>
+    </span>
+  )
+}
+
+function SignIn({ placement }: { placement: 'header' | 'hero' }) {
+  const header = placement === 'header'
   return (
     <form method="post" action="/auth/login">
       <Button
         type="submit"
-        variant={size === 'small' ? 'secondary' : 'primary'}
-        size={size}
+        variant={header ? 'secondary' : 'primary'}
+        className={cn(
+          'rounded-full',
+          header
+            ? 'header-cta h-9 border-foreground/15 bg-transparent px-4 hover:bg-muted'
+            : 'h-10 px-4 text-[15px] shadow-[0_8px_24px_-10px_rgb(244_242_238/0.35)] sm:h-11 sm:px-5',
+        )}
       >
         <GitHubMark />
-        {size === 'small' ? 'Sign in' : 'Continue with GitHub'}
+        {header ? 'Sign in' : 'Continue with GitHub'}
       </Button>
     </form>
   )
@@ -40,7 +62,7 @@ function SignIn({ size = 'default' }: { size?: 'default' | 'small' }) {
 export function CopyCommand({ command }: { command: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
   return (
-    <div className="inline-flex max-w-full items-center gap-1 rounded-lg border border-border bg-background py-1 pr-1 pl-3 font-mono text-sm">
+    <div className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-code py-1 pr-1 pl-4 font-mono text-sm">
       <span className="wrap-anywhere min-w-0">
         <span aria-hidden="true" className="text-muted-foreground">
           ${' '}
@@ -50,6 +72,7 @@ export function CopyCommand({ command }: { command: string }) {
       <Button
         variant="ghost"
         size="icon"
+        className="rounded-full"
         aria-label={`Copy ${command}`}
         onClick={async () => {
           try {
@@ -62,7 +85,7 @@ export function CopyCommand({ command }: { command: string }) {
         }}
       >
         {state === 'copied' ? (
-          <Check aria-hidden="true" className="text-primary" />
+          <Check aria-hidden="true" className="text-accent-foreground" />
         ) : (
           <ClipboardCopy aria-hidden="true" />
         )}
@@ -78,157 +101,740 @@ export function CopyCommand({ command }: { command: string }) {
   )
 }
 
-function CollectionPreview() {
-  return (
-    <figure className="welcome-rise w-full overflow-hidden rounded-xl bg-background shadow-[0_24px_48px_-24px_color-mix(in_srgb,var(--color-primary)_35%,transparent)] ring-1 ring-foreground/10">
-      <figcaption className="sr-only">
-        Example: a collection of three saved skills and the install command
-        Skill Layer prepares for them.
-      </figcaption>
-      <div className="flex items-baseline justify-between border-border border-b px-5 py-4">
-        <p className="font-semibold">Frontend work</p>
-        <p className="text-muted-foreground text-xs tabular-nums">3 skills</p>
-      </div>
-      <ul className="divide-y divide-border">
-        {collection.map((skill, index) => (
-          <li
-            key={skill.name}
-            className="welcome-row flex items-start gap-3 bg-accent px-5 py-3"
-            style={{ '--row': index } as React.CSSProperties}
-          >
-            <span className="welcome-check mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-sm bg-primary text-primary-foreground">
-              <Check className="size-3" strokeWidth={3} aria-hidden="true" />
-            </span>
-            <span className="min-w-0">
-              <span className="block font-medium text-sm">{skill.name}</span>
-              <span className="block truncate font-mono text-muted-foreground text-xs">
-                {skill.source}
-              </span>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <pre className="welcome-command wrap-anywhere whitespace-pre-wrap border-border border-t bg-code px-5 py-4 font-mono text-xs leading-5">
-        {`npx skills add anthropics/skills/skills/frontend-design \\
-  --skill frontend-design
-npx skills add anthropics/skills/skills/canvas-design \\
-  --skill canvas-design
-npx skills add pbakaus/impeccable \\
-  --skill impeccable`}
-      </pre>
-    </figure>
-  )
+const terminalTones = {
+  muted: 'text-muted-foreground',
+  strong: 'font-semibold text-foreground',
+  caution: 'text-caution',
 }
 
-export function AuditPreview() {
+type TerminalLine = {
+  indent: number
+  parts: [string, keyof typeof terminalTones | null][]
+}
+
+const terminalLines: TerminalLine[] = [
+  {
+    indent: 0,
+    parts: [
+      ['$ ', 'muted'],
+      ['npx skill-layer audit', null],
+    ],
+  },
+  {
+    indent: 0,
+    parts: [
+      ['Skill Layer audit', 'strong'],
+      [' · ', null],
+      ['1 skill name to review', 'caution'],
+    ],
+  },
+  {
+    indent: 0,
+    parts: [['6 skill locations · user folders and ~/code/shop', 'muted']],
+  },
+  { indent: 0, parts: [] },
+  { indent: 0, parts: [['Different definitions (1)', 'strong']] },
+  { indent: 2, parts: [['deploy', null]] },
+  { indent: 4, parts: [['~/.agents/skills/deploy/SKILL.md', null]] },
+  {
+    indent: 6,
+    parts: [['read by Codex, Grok Build, Grok Build CLI', 'muted']],
+  },
+  { indent: 4, parts: [['~/code/shop/.claude/skills/deploy/SKILL.md', null]] },
+  {
+    indent: 6,
+    parts: [['read by Claude Code, Grok Build, Grok Build CLI', 'muted']],
+  },
+  { indent: 4, parts: [['Grok Build: 2 copies may be found.', 'caution']] },
+]
+
+export function AuditPreview({ className }: { className?: string }) {
   return (
-    <figure className="overflow-hidden rounded-xl bg-foreground text-background shadow-[0_24px_48px_-28px_color-mix(in_srgb,var(--color-foreground)_60%,transparent)]">
+    <figure
+      className={cn(
+        'overflow-hidden rounded-[1.25rem] bg-code shadow-stage ring-1 ring-border',
+        className,
+      )}
+    >
       <figcaption className="sr-only">
         Example terminal output of skill-layer audit, listing one skill with
         different definitions in two folders.
       </figcaption>
-      <pre className="wrap-anywhere whitespace-pre-wrap p-5 font-mono text-[12.5px] leading-5">
-        <span className="opacity-60">$ </span>
-        {'npx skill-layer audit\n'}
-        <span className="font-semibold">Skill Layer audit</span>
-        {' · '}
-        <span className="text-caution">1 skill name to review</span>
-        {'\n'}
-        <span className="opacity-60">
-          {'48 skill locations · user folders and ~/code/shop\n\n'}
-        </span>
-        <span className="font-semibold">{'Different definitions (1)\n'}</span>
-        {'  deploy\n    ~/.agents/skills/deploy/SKILL.md\n'}
-        <span className="opacity-60">{'      read by Codex, Cursor\n'}</span>
-        {'    ~/code/shop/.claude/skills/deploy/SKILL.md\n'}
-        <span className="opacity-60">
-          {'      read by Claude Code, Cursor\n'}
-        </span>
-        {'    Cursor: 2 copies may be found.'}
+      <div
+        aria-hidden="true"
+        className="flex h-10 items-center justify-between border-border border-b px-5 text-[11px] text-muted-foreground"
+      >
+        <span className="font-mono">~/code/shop</span>
+        <span>Example output</span>
+      </div>
+      <pre className="scroll-area overflow-x-auto p-5 font-mono text-[12px] text-foreground/90 leading-[1.7] sm:p-6 sm:text-[12.5px]">
+        {terminalLines.map(({ indent, parts }, index) => (
+          <span
+            key={parts.map(([text]) => text).join('') || `blank-${index}`}
+            className="block min-h-[1.7em] whitespace-pre-wrap break-words sm:whitespace-pre"
+            style={{ paddingLeft: `${indent}ch` }}
+          >
+            {parts.map(([text, tone]) => (
+              <span
+                key={text}
+                className={tone ? terminalTones[tone] : undefined}
+              >
+                {text.includes('/') && !text.includes(' ') ? (
+                  <Path value={text} />
+                ) : (
+                  text
+                )}
+              </span>
+            ))}
+          </span>
+        ))}
       </pre>
     </figure>
   )
 }
 
+type StageSkill = { name: string; source: string }
+
+const frontendSkills: StageSkill[] = [
+  {
+    name: 'frontend-design',
+    source: 'anthropics/skills/skills/frontend-design',
+  },
+  { name: 'canvas-design', source: 'anthropics/skills/skills/canvas-design' },
+]
+const pastedSkill: StageSkill = {
+  name: 'impeccable',
+  source: 'pbakaus/impeccable',
+}
+const pastedLink = 'github.com/pbakaus/impeccable'
+const stageCommands = [...frontendSkills, pastedSkill].map(
+  (skill) => `npx skills add ${skill.source} \\\n  --skill ${skill.name}`,
+)
+
+type StageFrame = {
+  typed: number
+  saving: boolean
+  arrived: boolean
+  checked: number
+  commands: boolean
+  wait: number
+}
+
+const idle: StageFrame = {
+  typed: 0,
+  saving: false,
+  arrived: false,
+  checked: 0,
+  commands: false,
+  wait: 0,
+}
+
+const stageFrames: StageFrame[] = [
+  idle,
+  ...Array.from(pastedLink, (_, index) => ({
+    ...idle,
+    typed: index + 1,
+    wait: index ? 42 : 700,
+  })),
+  { ...idle, typed: pastedLink.length, saving: true, wait: 380 },
+  { ...idle, arrived: true, wait: 520 },
+  ...[1, 2, 3].map((checked) => ({
+    ...idle,
+    arrived: true,
+    checked,
+    wait: checked === 1 ? 420 : 300,
+  })),
+  { ...idle, arrived: true, checked: 3, commands: true, wait: 420 },
+]
+const lastFrame = stageFrames.length - 1
+
+function useStage(target: React.RefObject<HTMLElement | null>) {
+  const [index, setIndex] = useState(0)
+  const [runs, setRuns] = useState(0)
+  const [animated, setAnimated] = useState(false)
+  const [played, setPlayed] = useState(false)
+  useEffect(() => {
+    const element = target.current
+    if (!element) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setIndex(lastFrame)
+      return
+    }
+    setAnimated(true)
+    const timers: number[] = []
+    const play = () => {
+      setIndex(0)
+      let at = 0
+      for (const [next, frame] of stageFrames.entries()) {
+        if (!next) continue
+        at += frame.wait
+        timers.push(window.setTimeout(() => setIndex(next), at))
+      }
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return
+        observer.disconnect()
+        play()
+      },
+      { threshold: 0.2 },
+    )
+    if (runs) play()
+    else observer.observe(element)
+    return () => {
+      observer.disconnect()
+      for (const timer of timers) window.clearTimeout(timer)
+    }
+  }, [target, runs])
+  useEffect(() => {
+    if (index === lastFrame) setPlayed(true)
+  }, [index])
+  return {
+    frame: stageFrames[index] ?? idle,
+    animated,
+    canReplay: animated && played,
+    replay: () => setRuns((count) => count + 1),
+  }
+}
+
+function StageNavItem({
+  icon,
+  label,
+  count,
+  current = false,
+}: {
+  icon: ReactNode
+  label: string
+  count: number
+  current?: boolean
+}) {
+  return (
+    <li
+      className={cn(
+        'flex h-8 items-center gap-2.5 rounded-lg px-2.5 [&_svg]:size-3.5 [&_svg]:shrink-0',
+        current ? 'bg-accent text-accent-foreground' : 'text-muted-foreground',
+      )}
+    >
+      {icon}
+      <span className="flex-1 truncate">{label}</span>
+      <span className="text-[11px] tabular-nums">{count}</span>
+    </li>
+  )
+}
+
+function StageCheck({ checked }: { checked: boolean }) {
+  return (
+    <span
+      className={cn(
+        'flex size-4 shrink-0 items-center justify-center rounded-[5px] border transition-[background-color,border-color,color] duration-200',
+        checked
+          ? 'border-primary bg-primary text-primary-foreground'
+          : 'border-control-border text-transparent',
+      )}
+    >
+      <Check className="size-3" strokeWidth={3} />
+    </span>
+  )
+}
+
+function LibraryStage() {
+  const stageRef = useRef<HTMLElement>(null)
+  const { frame, animated, canReplay, replay } = useStage(stageRef)
+  const typed = pastedLink.slice(0, frame.typed)
+  const typing = frame.typed > 0
+  const saving = frame.saving
+  const hasArrived = frame.arrived
+  const rows = [...frontendSkills, pastedSkill]
+  const checkedCount = frame.checked
+  const showCommands = frame.commands
+  const [copied, setCopied] = useState(false)
+
+  return (
+    <figure ref={stageRef} className="stage">
+      <div className="overflow-hidden rounded-[1.25rem] bg-background shadow-stage ring-1 ring-border">
+        <div className="grid md:grid-cols-[13.5rem_minmax(0,1fr)] xl:grid-cols-[13.5rem_minmax(0,1fr)_minmax(0,29rem)]">
+          <div
+            aria-hidden="true"
+            className="hidden border-border border-r bg-canvas/50 p-3 text-[13px] md:block"
+          >
+            <Wordmark className="block px-2.5 pt-1.5 pb-5 text-[15px]" />
+            <ul className="space-y-0.5">
+              <StageNavItem
+                icon={<Bookmark />}
+                label="All skills"
+                count={hasArrived ? 9 : 8}
+              />
+              <StageNavItem icon={<Inbox />} label="Unsorted" count={1} />
+            </ul>
+            <p className="mt-5 mb-1.5 px-2.5 text-[11px] text-muted-foreground">
+              Collections
+            </p>
+            <ul className="space-y-0.5">
+              <StageNavItem
+                icon={<Folder />}
+                label="Frontend work"
+                count={hasArrived ? 3 : 2}
+                current
+              />
+              <StageNavItem icon={<Folder />} label="Documents" count={3} />
+              <StageNavItem
+                icon={<Folder />}
+                label="Agent building"
+                count={2}
+              />
+            </ul>
+          </div>
+
+          <div className="flex min-w-0 flex-col p-4 sm:p-6">
+            <div className="flex items-baseline justify-between gap-4">
+              <p className="font-medium text-[17px] tracking-[-0.01em]">
+                Frontend work
+              </p>
+              <p className="text-[12px] text-muted-foreground tabular-nums">
+                {hasArrived ? 3 : 2} skills
+              </p>
+            </div>
+            <div
+              aria-hidden="true"
+              className={cn(
+                'mt-4 flex h-11 items-center gap-2.5 rounded-xl border bg-code px-3.5 font-mono text-[12.5px] transition-colors duration-200',
+                typing ? 'border-ring/60' : 'border-border',
+              )}
+            >
+              <Link2 className="size-3.5 shrink-0 text-muted-foreground" />
+              {typing ? (
+                <span className={cn('truncate', saving && 'opacity-60')}>
+                  {typed}
+                  {!saving && <span className="stage-caret" />}
+                </span>
+              ) : (
+                <span className="truncate font-sans text-[13px] text-muted-foreground">
+                  Paste a GitHub link, skills.sh link or npx skills add command
+                </span>
+              )}
+              {saving && (
+                <span className="ml-auto shrink-0 font-sans text-[12px] text-muted-foreground">
+                  Saving…
+                </span>
+              )}
+            </div>
+            <ul className="mt-3">
+              {rows.map((skill, index) => (
+                <li
+                  key={skill.name}
+                  aria-hidden={skill === pastedSkill && !hasArrived}
+                  className={cn(
+                    'flex items-center gap-3.5 border-border not-first:border-t py-3.5',
+                    skill === pastedSkill &&
+                      (hasArrived ? 'stage-arrive' : 'invisible'),
+                  )}
+                >
+                  <StageCheck checked={index < checkedCount} />
+                  <span className="min-w-0">
+                    <span className="block font-medium text-[14px]">
+                      {skill.name}
+                    </span>
+                    <span className="block truncate font-mono text-[12px] text-muted-foreground">
+                      {skill.source}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="flex min-w-0 flex-col border-border border-t bg-code/60 p-4 sm:p-6 md:col-span-2 xl:col-span-1 xl:border-t-0 xl:border-l">
+            <div className="flex items-center justify-between gap-3">
+              <p className="font-medium text-[14px]">Install commands</p>
+              <Button
+                variant="secondary"
+                size="small"
+                className="rounded-full border-border bg-transparent hover:bg-muted"
+                disabled={!showCommands}
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(
+                      stageCommands.join('\n'),
+                    )
+                    setCopied(true)
+                    setTimeout(() => setCopied(false), 1800)
+                  } catch {
+                    setCopied(false)
+                  }
+                }}
+              >
+                {copied ? (
+                  <Check
+                    aria-hidden="true"
+                    className="text-accent-foreground"
+                  />
+                ) : (
+                  <ClipboardCopy aria-hidden="true" />
+                )}
+                {copied ? 'Copied' : 'Copy'}
+              </Button>
+            </div>
+            {showCommands ? (
+              <pre className="stage-commands scroll-area mt-4 overflow-x-auto whitespace-pre font-mono text-[11.5px] text-foreground/90 leading-[1.8] md:min-h-[8.25rem]">
+                {stageCommands.map((command) => (
+                  <span key={command} className="block">
+                    {command}
+                  </span>
+                ))}
+              </pre>
+            ) : (
+              <p className="mt-4 text-[13px] text-muted-foreground md:min-h-[8.25rem]">
+                {checkedCount
+                  ? `${checkedCount} selected`
+                  : 'Select skills to get their install commands.'}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+      <figcaption className="mt-5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-[13px]">
+        <span>
+          Paste a link. Keep the skill.{' '}
+          <span className="text-muted-foreground">
+            Copy the command when a project needs it.
+          </span>
+        </span>
+        <span className="flex items-baseline gap-3 text-muted-foreground">
+          {animated && (
+            <button
+              type="button"
+              onClick={replay}
+              disabled={!canReplay}
+              aria-hidden={!canReplay}
+              className={cn(
+                'touch-target focus-ring inline-flex items-center gap-1.5 rounded-sm text-foreground transition-colors duration-150 hover:text-accent-foreground',
+                !canReplay && 'invisible',
+              )}
+            >
+              <RotateCcw aria-hidden="true" className="size-3.5" />
+              Replay
+            </button>
+          )}
+          Example library
+        </span>
+      </figcaption>
+    </figure>
+  )
+}
+
+function Rule() {
+  return <div aria-hidden="true" className="tick-rule" />
+}
+
+function Section({
+  id,
+  children,
+  className,
+}: {
+  id?: string
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <section
+      id={id}
+      className={cn(
+        'site-container mx-auto scroll-mt-4 pt-28 sm:pt-36',
+        className,
+      )}
+    >
+      <Rule />
+      {children}
+    </section>
+  )
+}
+
+const sections = [
+  { href: '#library', label: 'Library' },
+  { href: '#audit', label: 'Audit' },
+]
+
+const pasteFormats = [
+  'github.com/anthropics/skills',
+  'skills.sh/anthropics/skills/pdf',
+  'npx skills add pbakaus/impeccable',
+]
+
+function HowCell({
+  title,
+  children,
+  visual,
+}: {
+  title: string
+  children: ReactNode
+  visual: ReactNode
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-8 border-border p-6 max-lg:not-first:border-t sm:p-8 lg:not-first:border-l">
+      <div>
+        <h3 className="font-medium text-[17px] tracking-[-0.01em]">{title}</h3>
+        <p className="mt-2 max-w-[52ch] text-[15px] text-muted-foreground leading-6">
+          {children}
+        </p>
+      </div>
+      <div className="mt-auto">{visual}</div>
+    </div>
+  )
+}
+
 export function Welcome({ notice }: { notice: string | null }) {
-  const [sharedLink, setSharedLink] = useState(false)
+  const [shared, setShared] = useState<
+    { name: string; count: number } | { error: string } | null
+  >(null)
   useEffect(() => {
     const data = linkedCollectionData(window.location.hash)
     if (!data) return
-    sessionStorage.setItem(pendingCollectionKey, data)
-    setSharedLink(true)
+    readCollectionLink(data).then(
+      (collection) => {
+        sessionStorage.setItem(pendingCollectionKey, data)
+        setShared({ name: collection.name, count: collection.skills.length })
+      },
+      (error: unknown) =>
+        setShared({
+          error:
+            error instanceof Error
+              ? error.message
+              : 'This collection link could not be opened.',
+        }),
+    )
   }, [])
   return (
-    <div className="min-h-dvh bg-canvas">
-      <header className="library-container mx-auto flex h-16 items-center justify-between">
-        <p className="font-semibold text-xl tracking-[-0.04em]">
-          skill layer<span className="text-primary">.</span>
-        </p>
-        <SignIn size="small" />
+    <div className="welcome min-h-dvh bg-canvas">
+      <header className="site-header sticky top-0 z-30">
+        <div className="site-container mx-auto flex h-16 items-center justify-between gap-4">
+          <a href="/" className="focus-ring rounded-sm">
+            <Wordmark className="text-[19px]" />
+          </a>
+          <nav aria-label="Site" className="flex items-center gap-1 sm:gap-2">
+            {sections.map((section) => (
+              <a
+                key={section.href}
+                href={section.href}
+                className="touch-target focus-ring inline-flex h-9 items-center rounded-full px-3 font-medium text-muted-foreground text-sm transition-colors duration-150 hover:text-foreground max-md:hidden"
+              >
+                {section.label}
+              </a>
+            ))}
+            <a
+              href={repository}
+              className="touch-target focus-ring inline-flex h-9 items-center gap-2 rounded-full px-3 font-medium text-muted-foreground text-sm transition-colors duration-150 hover:text-foreground [&_svg]:size-4"
+            >
+              <GitHubMark />
+              <span className="max-sm:sr-only">Source</span>
+            </a>
+            <SignIn placement="header" />
+          </nav>
+        </div>
       </header>
+
       <main>
-        <section className="library-container mx-auto grid items-center gap-12 pt-10 pb-20 sm:pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] lg:gap-16 lg:pt-24 lg:pb-28">
-          <div className="max-w-xl">
-            <h1 className="font-semibold text-[2.5rem] leading-[1.05] tracking-[-0.035em] sm:text-5xl">
-              Keep the agent skills worth reaching for
-              <span className="text-primary">.</span>
+        <section className="site-container mx-auto pt-10 sm:pt-24 lg:pt-28">
+          <div className="grid gap-x-16 gap-y-4 sm:gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+            <h1 className="max-w-[14ch] text-balance font-[520] text-[2.75rem] leading-[1.02] tracking-[-0.03em] sm:text-[4rem] lg:text-[4.5rem]">
+              A place for the skills you keep losing.
             </h1>
-            <p className="mt-5 max-w-[56ch] text-base text-muted-foreground leading-7">
-              Save skills from GitHub and skills.sh into your own library, group
-              them into collections, and copy the install commands when a
-              project needs them. Your tools do the installing.
+            <p className="max-w-[46ch] text-[17px] text-muted-foreground leading-[1.6] lg:pt-3">
+              <span className="text-foreground">
+                I kept finding great skills on GitHub and losing them a week
+                later.
+              </span>{' '}
+              So I built a library for them: paste the link, group it with the
+              rest, and copy the install command when a project needs it.
             </p>
-            {sharedLink && (
-              <p
-                role="status"
-                className="mt-6 rounded-lg border border-primary/20 bg-accent px-4 py-3 text-accent-foreground text-sm"
-              >
-                Someone shared a collection with you. Sign in to preview it;
-                nothing is added until you confirm.
-              </p>
-            )}
-            {notice && (
-              <p
-                role="status"
-                className="mt-6 rounded-lg border border-border bg-background px-4 py-3 text-sm"
-              >
-                {notice}
-              </p>
-            )}
-            <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
-              <SignIn />
-              <p className="text-muted-foreground text-sm">
-                Saving a skill never installs it.
-              </p>
-            </div>
           </div>
-          <CollectionPreview />
+          {shared && (
+            <p
+              role="status"
+              className={cn(
+                'mt-8 max-w-xl rounded-xl border px-4 py-3 text-[15px]',
+                'error' in shared
+                  ? 'border-destructive/30 bg-destructive/10'
+                  : 'border-ring/30 bg-accent text-accent-foreground',
+              )}
+            >
+              {'error' in shared
+                ? shared.error
+                : `Someone shared “${shared.name}” with you, ${shared.count} ${shared.count === 1 ? 'skill' : 'skills'}. Sign in to preview it; nothing is added until you confirm.`}
+            </p>
+          )}
+          {notice && (
+            <p
+              role="status"
+              className="mt-8 max-w-xl rounded-xl border border-border bg-background px-4 py-3 text-[15px]"
+            >
+              {notice}
+            </p>
+          )}
+          <div
+            id="hero-actions"
+            className="mt-7 flex flex-wrap items-center gap-3 sm:mt-9"
+          >
+            <SignIn placement="hero" />
+            <a
+              href="#audit"
+              className="touch-target focus-ring inline-flex h-10 items-center rounded-full border border-foreground/15 px-4 font-medium text-[15px] transition-colors duration-150 hover:bg-muted sm:h-11 sm:px-5"
+            >
+              <span className="sm:hidden">Local audit</span>
+              <span className="max-sm:hidden">Run the local audit</span>
+            </a>
+          </div>
+          <p className="mt-4 text-[13px] text-muted-foreground">
+            For Claude Code, Codex and Grok Build users. Saving a skill never
+            installs it, and sign-in doesn't ask for access to your
+            repositories.
+          </p>
+          <div className="mt-10 sm:mt-20">
+            <LibraryStage />
+          </div>
         </section>
-        <section className="border-border border-t bg-background">
-          <div className="library-container mx-auto grid items-center gap-10 py-16 sm:py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:gap-16">
+
+        <Section id="library">
+          <div className="mt-8 grid gap-x-16 gap-y-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+            <h2 className="max-w-[20ch] text-balance font-[520] text-[2rem] leading-[1.1] tracking-[-0.02em] sm:text-[2.5rem]">
+              Skills turn up everywhere. Now they land in one place.
+            </h2>
+            <p className="max-w-[46ch] text-[17px] text-muted-foreground leading-[1.6] lg:pt-2">
+              A repo someone starred, a skills.sh page, a command in a thread. I
+              wanted one place where all of them end up, sorted the way I
+              actually work.
+            </p>
+          </div>
+          <div className="mt-12 grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-[1.25rem] bg-background ring-1 ring-border lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+            <HowCell
+              title="Paste what you found"
+              visual={
+                <ul className="space-y-2 font-mono text-[12px]">
+                  {pasteFormats.map((format) => (
+                    <li
+                      key={format}
+                      className="max-w-full truncate rounded-lg border border-border bg-code px-3 py-2.5 text-foreground/85"
+                    >
+                      {format}
+                    </li>
+                  ))}
+                </ul>
+              }
+            >
+              A GitHub repo, a skills.sh link or an npx skills add command.
+              Skill Layer finds the skills inside and saves them as references.
+            </HowCell>
+            <HowCell
+              title="Share a collection as a link"
+              visual={
+                <div className="rounded-lg border border-border bg-code px-3 py-2.5 font-mono text-[12px]">
+                  <p className="truncate">
+                    <span className="text-muted-foreground">
+                      skill-layer-five.vercel.app/
+                    </span>
+                    <span className="text-accent-foreground">
+                      #collection=XZBLDoIwDIav0nTGJ
+                    </span>
+                  </p>
+                  <p className="mt-2 font-sans text-[11px] text-muted-foreground">
+                    Everything after the # stays in the browser.
+                  </p>
+                </div>
+              }
+            >
+              The collection travels inside the link, in the part browsers never
+              send to a server. Whoever opens it sees a preview first.
+            </HowCell>
+          </div>
+        </Section>
+
+        <Section id="audit">
+          <div className="mt-8 grid items-start gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)]">
             <div className="max-w-xl">
-              <h2 className="font-semibold text-2xl tracking-[-0.025em] sm:text-3xl">
-                See which copies your agents find
+              <h2 className="max-w-[18ch] text-balance font-[520] text-[2rem] leading-[1.1] tracking-[-0.02em] sm:text-[2.5rem]">
+                Then check what your agents actually read.
               </h2>
-              <p className="mt-4 max-w-[56ch] text-base text-muted-foreground leading-7">
-                The local audit reads the skill folders of Claude Code, Codex
-                and Cursor on your computer. It flags conflicting copies,
-                compares whole folders, and writes a fix prompt for the agent
-                you choose. It only reads; nothing leaves your machine.
+              <p className="mt-5 max-w-[50ch] text-[17px] text-muted-foreground leading-[1.6]">
+                Skills pile up in ~/.claude/skills, ~/.agents/skills,
+                .grok/skills and every project. The audit shows which copy
+                Claude Code, Codex, Grok Build and the Grok Build CLI each pick
+                up, and where two copies of one skill disagree.
               </p>
-              <div className="mt-6">
+              <p className="mt-4 max-w-[50ch] text-[17px] text-muted-foreground leading-[1.6]">
+                It only reads. The scan stays on your machine, and it doesn't
+                need an account.
+              </p>
+              <div className="mt-8">
                 <CopyCommand command="npx skill-layer" />
               </div>
+              <p className="mt-3 text-[13px] text-muted-foreground">
+                Opens the report in your browser. Needs Node 22.13+, 24 or 26.
+              </p>
+              <a
+                href={`${repository}#audit-the-skills-on-your-machine`}
+                className="touch-target focus-ring mt-6 inline-flex items-center gap-1 rounded-sm font-medium text-[14px] transition-colors duration-150 hover:text-accent-foreground"
+              >
+                What the audit checks
+                <ArrowUpRight aria-hidden="true" className="size-3.5" />
+              </a>
             </div>
             <AuditPreview />
           </div>
-        </section>
+        </Section>
+
+        <Section className="pb-24 sm:pb-32">
+          <div className="mt-8 grid items-end gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,1fr)_auto]">
+            <div>
+              <h2 className="max-w-[18ch] text-balance font-[520] text-[2rem] leading-[1.1] tracking-[-0.02em] sm:text-[2.75rem]">
+                Start with the next skill you find.
+              </h2>
+              <p className="mt-4 max-w-[44ch] text-[17px] text-muted-foreground leading-[1.6]">
+                Sign in with GitHub and paste its link. Your library stays
+                private to your account.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <SignIn placement="hero" />
+              <a
+                href="#audit"
+                className="touch-target focus-ring inline-flex h-11 items-center rounded-full border border-foreground/15 px-5 font-medium text-[15px] transition-colors duration-150 hover:bg-muted"
+              >
+                Run the local audit
+              </a>
+            </div>
+          </div>
+        </Section>
       </main>
-      <footer className="library-container mx-auto flex flex-wrap items-center justify-between gap-3 py-8 text-muted-foreground text-sm">
-        <p>
-          skill layer<span className="text-primary">.</span>
-        </p>
-        <p>References only. Installing stays with the skills CLI.</p>
+
+      <footer className="border-border border-t">
+        <div className="site-container mx-auto flex flex-col gap-6 py-10 text-[13px] text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <Wordmark className="text-[15px] text-foreground" />
+            <p>References only. Installing stays with the skills CLI.</p>
+          </div>
+          <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2">
+            <a
+              href={repository}
+              className="touch-target focus-ring inline-flex items-center gap-1 rounded-sm transition-colors duration-150 hover:text-foreground"
+            >
+              Source on GitHub
+              <ArrowUpRight aria-hidden="true" className="size-3.5" />
+            </a>
+            <a
+              href={skillsCli}
+              className="touch-target focus-ring inline-flex items-center gap-1 rounded-sm transition-colors duration-150 hover:text-foreground"
+            >
+              skills CLI
+              <ArrowUpRight aria-hidden="true" className="size-3.5" />
+            </a>
+            <a
+              href={`${repository}/blob/main/LICENSE`}
+              className="touch-target focus-ring inline-flex items-center gap-1 rounded-sm transition-colors duration-150 hover:text-foreground"
+            >
+              MIT license
+              <ArrowUpRight aria-hidden="true" className="size-3.5" />
+            </a>
+          </nav>
+        </div>
       </footer>
     </div>
   )

@@ -1,6 +1,6 @@
 # Skill Layer
 
-See which agent skills Claude Code, Codex and Cursor find on your machine, catch the copies that disagree, and keep the skills worth reusing in one library.
+See which agent skills Claude Code, Codex, Grok Build (formerly Cursor) and the Grok Build CLI find on your machine, catch the copies that disagree, and keep the skills worth reusing in one library.
 
 ```bash
 npx skill-layer
@@ -10,9 +10,9 @@ npx skill-layer
 
 ## Audit the skills on your machine
 
-Skills collect in `~/.claude/skills`, `~/.agents/skills`, `.cursor/skills` and every project you work in. One name can point each tool at a different file. Run the audit in the folder where you start your agents:
+Skills collect in `~/.claude/skills`, `~/.agents/skills`, `.cursor/skills`, `.grok/skills` and every project you work in. One name can point each tool at a different file. Run the audit in the folder where you start your agents:
 
-- **Which tool reads which copy.** Each location is marked expected, conditional, disabled or unknown for Claude Code, Codex and Cursor, based on their documentation and your settings.
+- **Which tool reads which copy.** Each location is marked expected, conditional, disabled or unknown for Claude Code, Codex, Grok Build and the Grok Build CLI, based on their documentation and your settings.
 - **Where copies disagree.** Same name, different `SKILL.md`. Compare copies checks the whole folders and lists added, missing and changed scripts, references and assets.
 - **What won't travel.** Metadata problems, departures from the Agent Skills format, and linked files that don't exist.
 - **How to fix it.** Copy fix prompt hands a finding, with paths and evidence, to the coding agent you choose.
@@ -30,19 +30,21 @@ npx skill-layer audit --user-only             # skip project folders
 ```text
 $ npx skill-layer audit
 Skill Layer audit · 1 skill name to review
-7 skill locations · user folders and ~/code/shop
+6 skill locations · user folders and ~/code/shop
 
-  Claude Code  3 skills expected · 3 expected locations
-  Codex        3 skills expected · 3 expected locations
-  Cursor       5 skills expected · 7 expected locations
+  Claude Code     2 skills expected · 2 expected locations
+  Codex           3 skills expected · 3 expected locations
+  Grok Build      4 skills expected · 5 expected locations
+  Grok Build CLI  4 skills expected · 5 expected locations
 
 Different definitions (1)
   deploy
     ~/.agents/skills/deploy/SKILL.md
-      read by Codex, Cursor
+      read by Codex, Grok Build, Grok Build CLI
     ~/code/shop/.claude/skills/deploy/SKILL.md
-      read by Claude Code, Cursor
-    Cursor: 2 copies may be found. Cursor’s documentation doesn’t say which one is used.
+      read by Claude Code, Grok Build, Grok Build CLI
+    Grok Build: 2 copies may be found. Grok Build’s documentation doesn’t say which one is used.
+    Grok Build CLI: 2 copies may be found. The Grok Build CLI’s documentation doesn’t say which one is used.
 ```
 
 Needs Node 22.13 or later, 24 or 26. The audit reports what each tool's documentation says it finds, not what a running session loaded.

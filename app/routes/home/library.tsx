@@ -91,7 +91,7 @@ export function Library({
     <div className="library-container flex flex-1 flex-col pt-6 sm:pt-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <h1 className="break-words font-semibold text-2xl tracking-tight">
+          <h1 className="break-words font-[520] text-[1.75rem] leading-tight tracking-[-0.02em]">
             {title}
           </h1>
           <p className="field-copy mt-1 text-muted-foreground">{description}</p>
@@ -191,6 +191,9 @@ export function Library({
                 id={`select-${skill.id}`}
                 className="mt-0.5"
                 checked={selected.includes(skill.id)}
+                onMouseDown={(event) => {
+                  if (event.shiftKey) event.preventDefault()
+                }}
                 onClick={(event) => {
                   if (event.shiftKey) {
                     event.preventDefault()
@@ -202,7 +205,7 @@ export function Library({
               <div className="min-w-0 flex-1">
                 <label
                   htmlFor={`select-${skill.id}`}
-                  className="field-copy block cursor-pointer break-words font-semibold"
+                  className="field-copy block cursor-pointer break-words font-medium"
                 >
                   {skill.title}
                 </label>
@@ -231,7 +234,7 @@ export function Library({
                         .map((id) => (
                           <span
                             key={id}
-                            className="max-w-full break-words rounded bg-muted/70 px-1.5 py-0.5 text-muted-foreground"
+                            className="max-w-full break-words rounded-full bg-muted px-2 py-0.5 text-muted-foreground"
                           >
                             {collections.find((item) => item.id === id)?.name}
                           </span>
