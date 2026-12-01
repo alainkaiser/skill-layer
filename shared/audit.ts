@@ -19,7 +19,12 @@ export const skillCheckKinds = [
   'portability',
   'missing-resource',
 ] as const
-export const harnesses = ['claude', 'codex', 'cursor'] as const
+export const harnesses = [
+  'claude',
+  'codex',
+  'grok-build',
+  'grok-build-cli',
+] as const
 export const visibilityStates = [
   'expected',
   'conditional',
@@ -34,7 +39,13 @@ export const rootScopes = [
   'nested',
   'system',
 ] as const
-export const rootLocations = ['agents', 'claude', 'codex', 'cursor'] as const
+export const rootLocations = [
+  'agents',
+  'claude',
+  'codex',
+  'cursor',
+  'grok',
+] as const
 export type Harness = (typeof harnesses)[number]
 export type AuditRoot = {
   id: string

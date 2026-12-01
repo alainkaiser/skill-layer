@@ -31,10 +31,17 @@ test('terminal report names conflicting copies, their readers and tool behavior'
   const text = formatAuditReport(report, { home: base })
   assert.match(text, /^Skill Layer audit · 1 skill name to review\n/)
   assert.match(text, /4 skill locations · user folders only/)
-  assert.match(text, /Cursor +2 skills expected · 4 expected locations\n/)
   assert.match(
     text,
-    /Different definitions \(1\)\n {2}deploy\n {4}~\/\.agents\/skills\/deploy\/SKILL\.md\n {6}read by Codex, Cursor\n {4}~\/\.claude\/skills\/deploy\/SKILL\.md\n {6}read by Claude Code, Cursor\n {4}Cursor: 2 copies may be found/,
+    / {2}Grok Build +2 skills expected · 4 expected locations\n/,
+  )
+  assert.match(
+    text,
+    /Grok Build CLI +2 skills expected · 3 expected locations\n/,
+  )
+  assert.match(
+    text,
+    /Different definitions \(1\)\n {2}deploy\n {4}~\/\.agents\/skills\/deploy\/SKILL\.md\n {6}read by Codex, Grok Build, Grok Build CLI\n {4}~\/\.claude\/skills\/deploy\/SKILL\.md\n {6}read by Claude Code, Grok Build, Grok Build CLI\n {4}Grok Build: 2 copies may be found.*\n {4}Grok Build CLI: 2 copies may be found/,
   )
   assert.match(text, /Also found: 1 matching definition, 0 shared files/)
   assert.doesNotMatch(text, /One way|Another way/)

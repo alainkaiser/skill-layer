@@ -72,7 +72,7 @@ export function OrganizeDialog({
 }: {
   target:
     | { kind: 'skill'; skill: Skill }
-    | { kind: 'selection'; skills: Skill[] }
+    | { kind: 'selection'; skills: Skill[]; outside: number }
   collections: Collection[]
   onSave: (ids: string[]) => Promise<boolean>
   onCreate: (name: string) => Promise<boolean>
@@ -107,7 +107,7 @@ export function OrganizeDialog({
         }
         description={
           adding
-            ? 'Applies to all selected skills, including those outside this view. Existing collections are kept.'
+            ? `${target.kind === 'selection' && target.outside ? `Applies to all ${target.skills.length} selected skills, including ${target.outside} outside this view.` : 'Applies to the selected skills.'} Existing collections are kept.`
             : 'Changes apply only to this skill.'
         }
         busy={pending}

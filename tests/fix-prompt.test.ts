@@ -29,9 +29,15 @@ function entry(id: string, path: string, group: string): AuditEntry {
       },
       { harness: 'codex', state: 'expected', reason: 'User skills', note: '' },
       {
-        harness: 'cursor',
+        harness: 'grok-build',
         state: 'conditional',
         reason: 'Only for files under apps/web',
+        note: '',
+      },
+      {
+        harness: 'grok-build-cli',
+        state: 'expected',
+        reason: 'User skills',
         note: '',
       },
     ],
@@ -90,6 +96,7 @@ test('fix prompts quote scanned data, state uncertainty and ask before changes',
   )
   assert.match(prompt, /Codex expected \("User skills"\)/)
   assert.match(prompt, /Codex: 2 copies may be listed/)
+  assert.match(prompt, /Grok Build CLI: 2 copies may be found/)
   assert.match(prompt, /Supporting files were not compared/)
   assert.match(prompt, /Incomplete locations: "\/home\/me\/\.agents\/skills"/)
   assert.match(prompt, /nothing was verified in a running session/)

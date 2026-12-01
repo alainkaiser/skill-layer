@@ -26,10 +26,10 @@ export function DialogContent({
 }) {
   return (
     <BaseDialog.Portal>
-      <BaseDialog.Backdrop className="fixed inset-0 z-40 bg-foreground/25 backdrop-blur-[2px] transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
+      <BaseDialog.Backdrop className="fixed inset-0 z-40 bg-black/60 backdrop-blur-[3px] transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
       <BaseDialog.Popup
         className={cn(
-          'dialog-position fixed left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-lg origin-top -translate-x-1/2 flex-col overflow-hidden rounded-xl bg-background shadow-[0_24px_64px_-16px_color-mix(in_srgb,var(--color-foreground)_30%,transparent)] outline-none ring-1 ring-foreground/10 transition-[opacity,scale,translate] duration-200 ease-[var(--ease-out-expo)] data-ending-style:translate-y-1 data-starting-style:translate-y-2 data-ending-style:scale-[0.98] data-starting-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:opacity-0 data-ending-style:duration-150 motion-reduce:transition-none',
+          'dialog-position fixed left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-lg origin-top -translate-x-1/2 flex-col overflow-hidden rounded-xl bg-background shadow-pop outline-none ring-1 ring-border transition-[opacity,scale,translate] duration-200 ease-[var(--ease-out-expo)] data-ending-style:translate-y-1 data-starting-style:translate-y-2 data-ending-style:scale-[0.98] data-starting-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:opacity-0 data-ending-style:duration-150 motion-reduce:transition-none',
           className,
         )}
         aria-busy={busy}

@@ -41,7 +41,12 @@ export function CollectionNameDialog({
         description={
           collection ? undefined : 'Keep skills you use together in one place.'
         }
-        initialFocus={(type) => (type === 'touch' ? true : inputRef.current)}
+        initialFocus={(type) => {
+          if (type === 'touch') return true
+          if (collection)
+            requestAnimationFrame(() => inputRef.current?.select())
+          return inputRef.current
+        }}
         finalFocus={finalFocus}
         busy={pending}
         footer={

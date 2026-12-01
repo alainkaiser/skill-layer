@@ -14,7 +14,9 @@ export function CommandsDialog({
   onClose,
 }: {
   skills: Skill[]
-  scope: { kind: 'selection' } | { kind: 'collection'; name: string }
+  scope:
+    | { kind: 'selection'; outside: number }
+    | { kind: 'collection'; name: string }
   finalFocus: () => HTMLElement | null
   onRemove: (id: string) => void
   onClose: () => void
@@ -60,7 +62,7 @@ export function CommandsDialog({
         description={
           scope.kind === 'collection'
             ? 'Your library selection stays unchanged. Run in your project’s terminal; the skills CLI handles installation and tool selection.'
-            : 'Includes selections outside this view. Run in your project’s terminal; the skills CLI handles installation and tool selection.'
+            : `${scope.outside ? `Includes ${scope.outside} selected ${scope.outside === 1 ? 'skill' : 'skills'} outside this view. ` : ''}Run in your project’s terminal; the skills CLI handles installation and tool selection.`
         }
         finalFocus={finalFocus}
         className="max-w-2xl"
@@ -105,7 +107,8 @@ export function CommandsDialog({
                 spellCheck={false}
                 rows={text.split('\n').length + 1}
                 value={text}
-                className="wrap-anywhere block min-h-20 w-full resize-none whitespace-pre-wrap border-0 bg-transparent p-4 font-mono text-base leading-6 outline-hidden [field-sizing:content] focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid focus-visible:-outline-offset-2 sm:text-[0.8125rem] sm:leading-5"
+                wrap="off"
+                className="block min-h-20 w-full resize-none overflow-x-auto whitespace-pre border-0 bg-transparent p-4 font-mono text-base leading-6 outline-hidden [field-sizing:content] focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid focus-visible:-outline-offset-2 sm:text-[0.8125rem] sm:leading-5"
               />
             ) : (
               <p className="field-copy p-4 text-muted-foreground">

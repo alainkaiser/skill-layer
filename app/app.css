@@ -6,29 +6,53 @@
   --font-sans: "Geist Variable", sans-serif;
   --font-mono:
     "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --color-background: #ffffff;
-  --color-foreground: #141b24;
-  --color-canvas: #f7f6f1;
-  --color-muted: #efede6;
-  --color-muted-foreground: #666c74;
-  --color-border: color-mix(in srgb, #141b24 12%, #f7f6f1);
-  --color-control-border: #7e858e;
-  --color-primary: #163a5f;
-  --color-primary-hover: color-mix(in srgb, #163a5f 90%, white);
-  --color-primary-foreground: #ffffff;
-  --color-accent: color-mix(in srgb, #3b7396 10%, white);
-  --color-accent-foreground: #163a5f;
-  --color-ring: #3b7396;
-  --color-destructive: #b53b32;
-  --color-code: #f7f6f1;
+  --color-canvas: #1a1918;
+  --color-background: #222120;
+  --color-foreground: #f4f2ee;
+  --color-muted: #312f2c;
+  --color-muted-foreground: #a29f99;
+  --color-border: color-mix(in srgb, #f4f2ee 10%, transparent);
+  --color-control-border: #7a766f;
+  --color-primary: #f4f2ee;
+  --color-primary-hover: #ffffff;
+  --color-primary-foreground: #141312;
+  --color-accent: color-mix(in srgb, #7cb0ff 14%, #222120);
+  --color-accent-foreground: #b3d0ff;
+  --color-ring: #7cb0ff;
+  --color-destructive: #f2555a;
+  --color-code: #161514;
   --color-caution: #f2c66d;
+  --shadow-pop:
+    0 1px 0 0 color-mix(in srgb, #f4f2ee 6%, transparent) inset,
+    0 18px 48px -16px rgb(0 0 0 / 0.75);
+  --shadow-stage:
+    0 1px 0 0 color-mix(in srgb, #f4f2ee 7%, transparent) inset,
+    0 40px 120px -40px rgb(0 0 0 / 0.9);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @layer base {
+  html {
+    color-scheme: dark;
+    scroll-behavior: smooth;
+    scroll-padding-top: 4rem;
+    @media (prefers-reduced-motion: reduce) {
+      scroll-behavior: auto;
+    }
+  }
+
   body {
     @apply m-0 bg-canvas font-sans text-base text-foreground antialiased sm:text-sm;
     font-optical-sizing: auto;
+  }
+
+  :focus-visible {
+    outline-color: var(--color-ring);
+  }
+
+  ::placeholder {
+    color: var(--color-muted-foreground);
+    opacity: 1;
   }
 
   button:not(:disabled),
@@ -39,10 +63,11 @@
   html {
     scrollbar-color: color-mix(
         in srgb,
-        var(--color-foreground) 22%,
+        var(--color-foreground) 18%,
         transparent
       )
       transparent;
+    caret-color: var(--color-ring);
   }
 
   fieldset {
@@ -66,7 +91,8 @@
     text-wrap: pretty;
   }
   ::selection {
-    @apply bg-accent text-accent-foreground;
+    background-color: color-mix(in srgb, var(--color-ring) 34%, transparent);
+    color: var(--color-foreground);
   }
 }
 
@@ -111,7 +137,60 @@
   @apply w-full max-w-6xl px-5 sm:px-8 lg:px-10;
 }
 
+@utility site-container {
+  @apply w-full max-w-[76rem] px-5 sm:px-8;
+}
+
 @layer components {
+  .site-header {
+    border-bottom: 1px solid transparent;
+    background-color: color-mix(in srgb, var(--color-canvas) 0%, transparent);
+    backdrop-filter: blur(14px) saturate(1.4);
+    @supports (animation-timeline: scroll()) {
+      animation: header-rule linear both;
+      animation-timeline: scroll();
+      animation-range: 0 48px;
+    }
+    @supports not (animation-timeline: scroll()) {
+      border-bottom-color: var(--color-border);
+      background-color: color-mix(
+        in srgb,
+        var(--color-canvas) 82%,
+        transparent
+      );
+    }
+  }
+
+  .header-cta {
+    @supports (animation-timeline: scroll()) {
+      animation: header-cta linear both;
+      animation-timeline: scroll();
+      animation-range: 360px 420px;
+    }
+  }
+
+  .tick-rule {
+    position: relative;
+    height: 1px;
+    background-color: var(--color-border);
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 1.5rem;
+      background-color: var(--color-foreground);
+    }
+  }
+
+  .stage-caret {
+    display: inline-block;
+    width: 1px;
+    height: 1.1em;
+    margin-left: 1px;
+    vertical-align: -0.2em;
+    background-color: var(--color-ring);
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     .check-pop {
       animation: check-pop 180ms var(--ease-out-expo);
@@ -122,20 +201,20 @@
     .row-arrive {
       animation: row-arrive 1800ms ease-out;
     }
-    .welcome-rise {
-      animation: welcome-rise 700ms var(--ease-out-expo) both;
+    .stage-arrive {
+      animation: stage-arrive 1400ms var(--ease-out-expo) both;
     }
-    .welcome-row {
-      animation: welcome-select 360ms var(--ease-out-expo) both;
-      animation-delay: calc(650ms + var(--row) * 220ms);
+    .stage-commands > * {
+      animation: stage-line 520ms var(--ease-out-expo) both;
     }
-    .welcome-check {
-      animation: welcome-check 360ms var(--ease-out-expo) both;
-      animation-delay: calc(650ms + var(--row) * 220ms);
+    .stage-commands > :nth-child(2) {
+      animation-delay: 90ms;
     }
-    .welcome-command {
-      animation: welcome-reveal 600ms var(--ease-out-expo) both;
-      animation-delay: 1400ms;
+    .stage-commands > :nth-child(3) {
+      animation-delay: 180ms;
+    }
+    .stage-caret {
+      animation: caret-blink 1s steps(1) infinite;
     }
   }
 }
@@ -155,34 +234,52 @@
 
 @keyframes row-arrive {
   from {
-    background-color: color-mix(in srgb, var(--color-ring) 22%, white);
+    background-color: color-mix(
+      in srgb,
+      var(--color-ring) 22%,
+      var(--color-background)
+    );
   }
 }
 
-@keyframes welcome-rise {
+@keyframes stage-arrive {
   from {
-    opacity: 0.4;
-    transform: translateY(12px);
+    opacity: 0;
+    translate: 0 -6px;
+    background-color: color-mix(in srgb, var(--color-ring) 16%, transparent);
+  }
+  30% {
+    opacity: 1;
+    translate: 0;
+    background-color: color-mix(in srgb, var(--color-ring) 12%, transparent);
   }
 }
 
-@keyframes welcome-select {
+@keyframes stage-line {
   from {
-    background-color: var(--color-background);
+    opacity: 0;
+    filter: blur(3px);
+    translate: 0 4px;
   }
 }
 
-@keyframes welcome-check {
-  from {
-    background-color: var(--color-background);
-    box-shadow: inset 0 0 0 1px var(--color-control-border);
-    color: transparent;
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
   }
 }
 
-@keyframes welcome-reveal {
-  from {
-    opacity: 0.25;
-    filter: blur(2px);
+@keyframes header-cta {
+  to {
+    border-color: transparent;
+    background-color: var(--color-primary);
+    color: var(--color-primary-foreground);
+  }
+}
+
+@keyframes header-rule {
+  to {
+    border-bottom-color: var(--color-border);
+    background-color: color-mix(in srgb, var(--color-canvas) 82%, transparent);
   }
 }

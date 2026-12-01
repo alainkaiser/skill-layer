@@ -649,7 +649,7 @@ function LibraryEditor({
       )}
       {dialog?.kind === 'add-to-collections' && (
         <OrganizeDialog
-          target={{ kind: 'selection', skills: dialog.skills }}
+          target={{ kind: 'selection', skills: dialog.skills, outside }}
           onCreate={async (name) => {
             const collection = await createCollection({
               name,
@@ -687,7 +687,7 @@ function LibraryEditor({
       {dialog?.kind === 'commands' && (
         <CommandsDialog
           skills={selectedSkills}
-          scope={{ kind: 'selection' }}
+          scope={{ kind: 'selection', outside }}
           finalFocus={() =>
             dialog.trigger.isConnected ? dialog.trigger : searchRef.current
           }

@@ -327,7 +327,7 @@ test('audit returns filesystem findings without changing skill contents', async 
   assert.equal(response.status, 200)
   const report = parseAuditReport(await response.json())
   assert.equal(report.entries[0].name, 'example')
-  assert.equal(report.roots.length, 4)
+  assert.equal(report.roots.length, 5)
   assert.ok(!JSON.stringify(report).includes('Private instructions'))
   assert.equal(await readFile(join(skillDir, 'SKILL.md'), 'utf8'), contents)
 })

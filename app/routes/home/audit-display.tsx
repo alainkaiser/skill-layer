@@ -17,7 +17,7 @@ import type {
   Visibility,
 } from '../../../shared/audit'
 import { harnesses } from '../../../shared/audit'
-import { harnessNames } from '../../../shared/harnesses'
+import { harnessAbbreviations, harnessNames } from '../../../shared/harnesses'
 
 export const copyLabel = (index: number) =>
   index < 26 ? String.fromCharCode(65 + index) : `#${index + 1}`
@@ -211,7 +211,7 @@ export function CopiesTable({
                 className="w-8 pb-1.5 text-left font-medium sm:w-16"
               >
                 <abbr
-                  title="SKILL.md version"
+                  title="SKILL.md variant"
                   className="no-underline sm:hidden"
                 >
                   Ver
@@ -229,7 +229,7 @@ export function CopiesTable({
                   title={harnessNames[harness]}
                   className="no-underline sm:hidden"
                 >
-                  {harnessNames[harness].slice(0, 2)}
+                  {harnessAbbreviations[harness]}
                 </abbr>
                 <span className="max-sm:hidden">{harnessNames[harness]}</span>
               </th>
@@ -264,7 +264,7 @@ export function CopiesTable({
                 </td>
                 {showVersions && (
                   <td className="py-2 text-muted-foreground tabular-nums">
-                    v{entry.contentGroup}
+                    #{entry.contentGroup}
                   </td>
                 )}
                 {entry.visibility.map((item) => (
@@ -313,7 +313,7 @@ export function Disclosure({
       <summary className="focus-ring flex cursor-pointer list-none items-start gap-2 rounded-sm py-3 [&::-webkit-details-marker]:hidden">
         <ChevronRight
           aria-hidden="true"
-          className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open/disclosure:rotate-90 motion-reduce:transition-none"
+          className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none [details[open]>summary>&]:rotate-90"
         />
         <span className="min-w-0 flex-1">{summary}</span>
         {meta && (

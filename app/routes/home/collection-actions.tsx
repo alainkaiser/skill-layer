@@ -55,7 +55,7 @@ export function CollectionActions({
           >
             <Menu.Popup
               finalFocus={() => !openingDialog.current}
-              className="min-w-40 origin-(--transform-origin) rounded-lg bg-background p-1 shadow-lg outline-none ring-1 ring-foreground/10 transition-[opacity,scale] duration-150 ease-[var(--ease-out-expo)] data-ending-style:scale-95 data-starting-style:scale-95 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none"
+              className="min-w-40 origin-(--transform-origin) rounded-lg bg-background p-1 shadow-pop outline-none ring-1 ring-border transition-[opacity,scale] duration-150 ease-[var(--ease-out-expo)] data-ending-style:scale-95 data-starting-style:scale-95 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none"
             >
               <Menu.Item
                 onClick={() => openDialog('share')}
