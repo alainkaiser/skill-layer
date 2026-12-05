@@ -619,6 +619,23 @@ test('signing out after the session already ended is idempotent', async () => {
   }
 })
 
+test('GET on sign-in or sign-out redirects home without signing out, and unknown auth operations are not found', async () => {
+  const f = fixture()
+  try {
+    await signedIn(f)
+    for (const operation of ['login', 'logout'])
+      for (const sameOrigin of [true, false]) {
+        const response = await f.request(`/auth/${operation}`, { sameOrigin })
+        assert.equal(response.status, 303, `${operation} ${sameOrigin}`)
+        assert.equal(response.headers.get('location'), '/', operation)
+      }
+    assert.equal(f.hasSession(), true)
+    assert.equal((await f.request('/auth/unknown')).status, 404)
+  } finally {
+    f.restore()
+  }
+})
+
 test('an unexpected auth 4xx stays visible and preserves the session', async () => {
   const f = fixture()
   try {
