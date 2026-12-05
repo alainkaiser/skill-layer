@@ -6,7 +6,7 @@ import { ConfirmDialog } from '~/components/ui/confirm-dialog'
 import type { Collection, LibraryDocument, Skill, View } from '~/data/library'
 import { verifyAccount } from '~/lib/api'
 import { cn } from '~/lib/cn'
-import { UNCONFIRMED_SAVE_MESSAGE, useLibrary } from '~/lib/use-library'
+import { useLibrary } from '~/lib/use-library'
 import { authContext } from '~/services/auth.server'
 import { readLibrary } from '~/services/library.server'
 import {
@@ -341,21 +341,16 @@ function LibraryEditor({
     change: (value: LibraryDocument) => LibraryDocument,
     message?: string,
   ) {
-    const alreadyUnconfirmed = status === 'unconfirmed'
     try {
       await update(change)
       if (message) toast.success(message)
       return true
     } catch (error) {
-      if (
-        alreadyUnconfirmed ||
-        !(error instanceof Error && error.message === UNCONFIRMED_SAVE_MESSAGE)
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : 'Your change could not be saved.',
       )
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : 'Your change could not be saved.',
-        )
       return false
     }
   }
