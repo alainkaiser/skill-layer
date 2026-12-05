@@ -47,7 +47,7 @@ Different definitions (1)
     Grok Build CLI: 2 copies may be found. The Grok Build CLI’s documentation doesn’t say which one is used.
 ```
 
-Needs Node 22.13 or later, 24 or 26. The audit reports what each tool's documentation says it finds, not what a running session loaded.
+Needs Node 22.22 or later, 24 or 26. The audit reports what each tool's documentation says it finds, not what a running session loaded.
 
 ## Keep a skill library
 

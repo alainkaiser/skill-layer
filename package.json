@@ -19,7 +19,7 @@
     "test:database": "node scripts/verify-hosted-database.mjs"
   },
   "engines": {
-    "node": "^22.13.0 || ^24.0.0 || ^26.0.0"
+    "node": "^22.22.0 || ^24.0.0 || ^26.0.0"
   },
   "dependencies": {
     "isbot": "5.2.2",
