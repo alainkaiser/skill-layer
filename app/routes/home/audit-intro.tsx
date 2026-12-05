@@ -5,30 +5,28 @@ export function AuditIntro() {
     <div className="library-container pt-6 pb-12 sm:pt-8">
       <h1 className="font-semibold text-2xl tracking-tight">Local audit</h1>
       <p className="field-copy mt-1 max-w-[64ch] text-muted-foreground">
-        The audit runs on your computer so it can read your skill folders.
-        Nothing it finds is sent to this library.
+        The audit runs on your computer. It reads your skill folders and keeps
+        the results local.
       </p>
       <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]">
         <ol className="max-w-xl space-y-6">
           <li>
-            <h2 className="font-semibold">Open the interactive report</h2>
+            <h2 className="font-semibold">Open the audit in your browser</h2>
             <p className="field-copy mt-1 text-muted-foreground">
-              In a terminal, go to the project folder where you start Claude
-              Code, Codex or Grok Build, then run:
+              Run this in the project folder where you start your coding agent.
             </p>
             <div className="mt-3">
               <CopyCommand command="npx skill-layer" />
             </div>
             <p className="field-copy mt-3 text-muted-foreground">
-              It opens in your browser with that folder filled in. Compare
-              copies and copy fix prompts for your agent from there.
+              The audit opens with your project folder filled in. Run the scan
+              to review the findings, compare copies, and copy fix prompts.
             </p>
           </li>
           <li>
-            <h2 className="font-semibold">Or stay in the terminal</h2>
+            <h2 className="font-semibold">Run the audit in your terminal</h2>
             <p className="field-copy mt-1 text-muted-foreground">
-              Print the same findings, or hand the complete report to a coding
-              agent as JSON.
+              Print a summary or get the full report as JSON.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <CopyCommand command="npx skill-layer audit" />

@@ -25,10 +25,11 @@ import { pendingCollectionKey, Welcome } from './home/welcome'
 
 export function meta(_: Route.MetaArgs) {
   return [
-    { title: 'Skill Layer — your skill library' },
+    { title: 'Skill Layer | Agent skill library and local audit' },
     {
       name: 'description',
-      content: 'A personal library of skill references and collections.',
+      content:
+        'Save agent skills in collections and copy install commands. Run a local audit to find conflicting skill definitions.',
     },
   ]
 }
