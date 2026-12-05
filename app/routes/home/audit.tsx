@@ -632,7 +632,7 @@ export function LocalAudit() {
           anywhere.
         </p>
         <Form className="mt-6 max-w-xl" onFormSubmit={() => void scan()}>
-          <Field name="project" invalid={!!error}>
+          <Field name="project">
             <FieldLabel>
               Project folder{' '}
               <span className="font-normal text-muted-foreground">
@@ -644,6 +644,8 @@ export function LocalAudit() {
               value={project}
               readOnly={running}
               placeholder="/path/to/your/project"
+              aria-invalid={!!error}
+              className="aria-invalid:border-destructive"
               aria-describedby={
                 error ? 'audit-error audit-scope' : 'audit-scope'
               }

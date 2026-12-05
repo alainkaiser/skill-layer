@@ -249,7 +249,7 @@ export function ImportCollectionDialog({
             </div>
           ) : (
             <>
-              <Field name="name" invalid={!!message}>
+              <Field name="name" invalid={plan?.kind === 'error'}>
                 <FieldLabel>Collection name</FieldLabel>
                 <Input
                   ref={nameRef}
