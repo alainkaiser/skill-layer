@@ -278,7 +278,7 @@ The signature for anything runnable: a Code Well pill with a hairline border, an
 16px (20px on small screens), 4px radius, Control Edge border on Graphite Panel. Checked and indeterminate fill Bone White with a Kiln Black check that pops in from 60% scale over 180ms.
 
 ### Navigation
-Sidebar items are 36px rows (40px on touch) with an icon, label and tabular count, 8px radius, Ash text. Hover fills Lifted Graphite; the current item is Blue Wash with Pale Signal text. Landing header links are Ash pill-shaped text links that brighten on hover.
+Sidebar items are 36px rows (40px below md) with an icon, label and tabular count, 8px radius, Ash text. Every row shares this geometry: 12px inset, a 16px icon column with a 10px gap, and one count column. That covers Import collection, Local audit and the account actions too, and the 24px avatar centers on the icon column. Hover fills Lifted Graphite over 150ms ease-out; the current item is Blue Wash with Pale Signal text. A row's menu button tints with 10% of the row's text color on hover and while its menu is open, and the row stays lit while that menu is open. Landing header links are Ash pill-shaped text links that brighten on hover.
 
 ### Skill Rows
 Rows separated by hairlines, a checkbox, a medium title and Ash description, the source in mono. Hover tints with canvas at 70%; selected rows sit on Blue Wash; a newly saved row flashes Signal Blue at 22% and fades over 1.8s.

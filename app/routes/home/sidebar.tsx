@@ -21,6 +21,15 @@ import { cn } from '~/lib/cn'
 import { MAX_LIBRARY_BYTES, parseLibrary } from '../../../shared/library-schema'
 import { CollectionActions } from './collection-actions'
 
+function itemClass(current = false) {
+  return cn(
+    'flex h-10 items-center rounded-lg font-medium text-sm transition-colors duration-150 ease-out md:h-9',
+    current
+      ? 'bg-accent text-accent-foreground'
+      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+  )
+}
+
 type Props = {
   account: { id: string; name: string }
   onRestore: (document: LibraryDocument) => Promise<boolean>
@@ -120,10 +129,8 @@ export function Sidebar({
                 onClick={() => navigate({ kind })}
                 aria-current={view.kind === kind ? 'page' : undefined}
                 className={cn(
-                  'touch-target focus-ring flex h-10 w-full items-center gap-2.5 rounded-lg pointer-coarse:pr-13 pr-11 pl-3 text-left font-medium transition-colors duration-150 md:h-9',
-                  view.kind === kind
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                  itemClass(view.kind === kind),
+                  'touch-target focus-ring w-full gap-2.5 pointer-coarse:pr-13 pr-11 pl-3 text-left',
                 )}
               >
                 <Icon className="size-4 shrink-0" aria-hidden="true" />
@@ -148,54 +155,53 @@ export function Sidebar({
           </div>
           {collections.length ? (
             <div className="mt-1 space-y-1">
-              {collections.map((collection) => (
-                <div
-                  key={collection.id}
-                  className={cn(
-                    'flex pointer-coarse:min-h-12 items-center rounded-lg font-medium transition-colors duration-150',
-                    view.kind === 'collection' && view.id === collection.id
-                      ? 'bg-accent text-accent-foreground'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                  )}
-                >
-                  <button
-                    type="button"
-                    data-collection={collection.id}
-                    onClick={() =>
-                      navigate({ kind: 'collection', id: collection.id })
-                    }
-                    aria-current={
-                      view.kind === 'collection' && view.id === collection.id
-                        ? 'page'
-                        : undefined
-                    }
-                    className="focus-ring flex min-h-10 pointer-coarse:min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-lg py-1.5 pr-1 pl-3 text-left md:min-h-9"
+              {collections.map((collection) => {
+                const current =
+                  view.kind === 'collection' && view.id === collection.id
+                return (
+                  <div
+                    key={collection.id}
+                    className={cn(
+                      itemClass(current),
+                      !current &&
+                        'has-data-popup-open:bg-muted has-data-popup-open:text-foreground',
+                    )}
                   >
-                    <Folder className="size-4 shrink-0" aria-hidden="true" />
-                    <span
-                      className="min-w-0 flex-1 truncate"
-                      title={collection.name}
-                    >
-                      {collection.name}
-                    </span>
-                    <span className="text-xs tabular-nums">
-                      {
-                        skills.filter((skill) =>
-                          skill.collections.includes(collection.id),
-                        ).length
+                    <button
+                      type="button"
+                      data-collection={collection.id}
+                      onClick={() =>
+                        navigate({ kind: 'collection', id: collection.id })
                       }
-                    </span>
-                  </button>
-                  <CollectionActions
-                    collection={collection}
-                    collections={collections}
-                    skills={skills}
-                    deletedFocusRef={homeRef}
-                    onRename={onRenameCollection}
-                    onDelete={onDeleteCollection}
-                  />
-                </div>
-              ))}
+                      aria-current={current ? 'page' : undefined}
+                      className="touch-target focus-ring flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-lg pr-1 pl-3 text-left"
+                    >
+                      <Folder className="size-4 shrink-0" aria-hidden="true" />
+                      <span
+                        className="min-w-0 flex-1 truncate"
+                        title={collection.name}
+                      >
+                        {collection.name}
+                      </span>
+                      <span className="text-xs tabular-nums">
+                        {
+                          skills.filter((skill) =>
+                            skill.collections.includes(collection.id),
+                          ).length
+                        }
+                      </span>
+                    </button>
+                    <CollectionActions
+                      collection={collection}
+                      collections={collections}
+                      skills={skills}
+                      deletedFocusRef={homeRef}
+                      onRename={onRenameCollection}
+                      onDelete={onDeleteCollection}
+                    />
+                  </div>
+                )
+              })}
             </div>
           ) : (
             <p className="mt-2 px-3 text-muted-foreground text-sm leading-5">
@@ -203,24 +209,25 @@ export function Sidebar({
               <br className="hidden md:block" /> you use together.
             </p>
           )}
-          <Button
-            variant="ghost"
-            size="small"
-            className="mt-3 w-full justify-start"
+          <button
+            type="button"
+            className={cn(
+              itemClass(),
+              'touch-target focus-ring mt-3 w-full gap-2.5 px-3 text-left',
+            )}
             onClick={(event) => onImportCollection(event.currentTarget)}
           >
-            <Download aria-hidden="true" /> Import collection…
-          </Button>
+            <Download className="size-4 shrink-0" aria-hidden="true" /> Import
+            collection…
+          </button>
           <div className="mt-6 border-border border-t pt-4">
             <button
               type="button"
               onClick={() => navigate({ kind: 'audit' })}
               aria-current={view.kind === 'audit' ? 'page' : undefined}
               className={cn(
-                'touch-target focus-ring flex h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left font-medium transition-colors duration-150 md:h-9',
-                view.kind === 'audit'
-                  ? 'bg-accent text-accent-foreground'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                itemClass(view.kind === 'audit'),
+                'touch-target focus-ring w-full gap-2.5 px-3 text-left',
               )}
             >
               <ScanSearch className="size-4 shrink-0" aria-hidden="true" />
@@ -229,10 +236,10 @@ export function Sidebar({
           </div>
         </div>
         <div className="mx-3 mt-6 border-border border-t pt-4 md:mt-5 md:shrink-0">
-          <p className="flex items-center gap-2.5 px-3 text-sm">
+          <p className="flex h-10 items-center gap-2.5 px-3 text-sm md:h-9">
             <span
               aria-hidden="true"
-              className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground text-xs uppercase"
+              className="-mx-1 flex size-6 shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground text-xs uppercase"
             >
               {account.name.slice(0, 1)}
             </span>
@@ -243,11 +250,13 @@ export function Sidebar({
               {`Signed in as ${account.name}`}
             </span>
           </p>
-          <div className="mt-2 flex flex-col">
-            <Button
-              variant="ghost"
-              size="small"
-              className="justify-start"
+          <div className="mt-1 space-y-1">
+            <button
+              type="button"
+              className={cn(
+                itemClass(),
+                'touch-target focus-ring w-full gap-2.5 px-3 text-left',
+              )}
               onClick={async () => {
                 try {
                   const url = URL.createObjectURL(
@@ -268,17 +277,21 @@ export function Sidebar({
                 }
               }}
             >
-              <FileDown aria-hidden="true" /> Export library
-            </Button>
-            <Button
+              <FileDown className="size-4 shrink-0" aria-hidden="true" /> Export
+              library
+            </button>
+            <button
               ref={restoreRef}
-              variant="ghost"
-              size="small"
-              className="justify-start"
+              type="button"
+              className={cn(
+                itemClass(),
+                'touch-target focus-ring w-full gap-2.5 px-3 text-left',
+              )}
               onClick={() => fileRef.current?.click()}
             >
-              <ArchiveRestore aria-hidden="true" /> Restore from file…
-            </Button>
+              <ArchiveRestore className="size-4 shrink-0" aria-hidden="true" />{' '}
+              Restore from file…
+            </button>
             <input
               ref={fileRef}
               type="file"
@@ -308,14 +321,16 @@ export function Sidebar({
             />
             <form method="post" action="/auth/logout">
               <input type="hidden" name="account" value={account.id} />
-              <Button
+              <button
                 type="submit"
-                variant="ghost"
-                size="small"
-                className="w-full justify-start"
+                className={cn(
+                  itemClass(),
+                  'touch-target focus-ring w-full gap-2.5 px-3 text-left',
+                )}
               >
-                <LogOut aria-hidden="true" /> Sign out
-              </Button>
+                <LogOut className="size-4 shrink-0" aria-hidden="true" /> Sign
+                out
+              </button>
             </form>
           </div>
           {restore && (

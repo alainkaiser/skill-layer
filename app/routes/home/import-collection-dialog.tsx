@@ -229,7 +229,7 @@ export function ImportCollectionDialog({
                 aria-invalid={!!error}
                 aria-describedby={message ? errorId : undefined}
                 placeholder="Paste the link or text from Share collection…"
-                className="focus-ring max-h-60 min-h-32 w-full resize-none rounded-md border border-control-border bg-background p-3 font-mono text-base [field-sizing:content] placeholder:font-sans aria-invalid:border-destructive sm:text-sm"
+                className="focus-ring max-h-60 min-h-32 w-full resize-none rounded-md border border-control-border bg-background p-4 font-mono text-base [field-sizing:content] placeholder:font-sans aria-invalid:border-destructive sm:text-sm"
               />
               <p className="field-copy text-pretty text-muted-foreground">
                 You’ll review the name and skills before saving.{' '}

@@ -43,7 +43,7 @@ export function CollectionActions({
           render={<Button variant="ghost" size="icon" />}
           aria-label={`Actions for ${collection.name}`}
           title="Collection actions"
-          className="mx-1 pointer-coarse:mx-2 shrink-0"
+          className="mx-1 pointer-coarse:mx-2 shrink-0 hover:bg-current/10 data-popup-open:bg-current/10"
         >
           <Ellipsis aria-hidden="true" />
         </Menu.Trigger>

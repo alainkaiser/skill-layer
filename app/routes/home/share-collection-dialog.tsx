@@ -172,7 +172,7 @@ export function ShareCollectionDialog({
                 value={payload.text}
                 rows={6}
                 spellCheck={false}
-                className="focus-ring mt-2 w-full resize-none rounded-md border border-control-border bg-muted/40 p-3 font-mono text-base sm:text-xs"
+                className="focus-ring mt-2 w-full resize-none rounded-md border border-control-border bg-muted/40 p-4 font-mono text-base sm:text-xs"
               />
             </details>
           )}
