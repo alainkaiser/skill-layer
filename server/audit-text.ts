@@ -34,9 +34,29 @@ function plural(count: number, one: string, many = `${one}s`) {
 
 type Style = (format: 'bold' | 'dim' | 'yellow', text: string) => string
 
+/** Breaks prose at word boundaries so continuation lines keep the indent. */
+function wrap(text: string, indent: number, columns?: number) {
+  const pad = ' '.repeat(indent)
+  if (!columns || columns - indent < 30) return `${pad}${text}`
+  const lines: string[] = []
+  let line = ''
+  for (const word of text.split(' ')) {
+    if (line && indent + line.length + 1 + word.length > columns) {
+      lines.push(`${pad}${line}`)
+      line = word
+    } else line = line ? `${line} ${word}` : word
+  }
+  lines.push(`${pad}${line}`)
+  return lines.join('\n')
+}
+
 export function formatAuditReport(
   report: AuditReport,
-  { home, style = (_, text) => text }: { home: string; style?: Style },
+  {
+    home,
+    style = (_, text) => text,
+    columns,
+  }: { home: string; style?: Style; columns?: number },
 ): string {
   const tilde = (path: string) =>
     safe(
@@ -60,6 +80,16 @@ export function formatAuditReport(
     ),
     '',
   ]
+  if (summary.partial)
+    lines.push(
+      ...[
+        ...(report.nestedSearch.status === 'partial'
+          ? [safe(report.nestedSearch.message)]
+          : []),
+        'Some locations could not be fully checked; this report is incomplete.',
+      ].map((text) => style('yellow', wrap(text, 0, columns))),
+      '',
+    )
   const width = Math.max(
     ...Object.values(harnessNames).map((name) => name.length),
   )
@@ -68,7 +98,7 @@ export function formatAuditReport(
     lines.push(
       `  ${harnessNames[harness].padEnd(width)}  ${
         locations
-          ? `${plural(skills, 'skill')} expected · ${counts.map(({ state, count }) => `${count} ${state}`).join(' · ')} ${locations === 1 ? 'location' : 'locations'}`
+          ? `${plural(skills, 'skill')} · ${counts.map(({ state, count }) => `${count} ${state}`).join(', ')} ${locations === 1 ? 'location' : 'locations'}`
           : 'no locations found'
       }`,
     )
@@ -86,7 +116,17 @@ export function formatAuditReport(
         )
       if (kind === 'conflict')
         for (const { harness, note } of nameResolution(finding, report.entries))
-          lines.push(`    ${harnessNames[harness]}: ${safe(note)}`)
+          lines.push(
+            wrap(`${harnessNames[harness]}: ${safe(note)}`, 4, columns),
+          )
+      else
+        lines.push(
+          wrap(
+            `Claude Code is expected to run the first copy as /${safe(finding.name)}. Check /skills in the session you use.`,
+            4,
+            columns,
+          ),
+        )
     }
   }
   const checks = new Map<string, string[]>()
@@ -101,7 +141,8 @@ export function formatAuditReport(
     for (const [id, messages] of checks)
       for (const item of members([id])) {
         lines.push(`  ${safe(item.name)}  ${style('dim', tilde(item.path))}`)
-        for (const message of messages) lines.push(`    ${safe(message)}`)
+        for (const message of messages)
+          lines.push(wrap(safe(message), 4, columns))
       }
   }
   const problems = report.issues.filter((issue) => !isSkillCheck(issue))
@@ -109,32 +150,42 @@ export function formatAuditReport(
     lines.push('', style('bold', `Scan problems (${problems.length})`))
     for (const issue of problems)
       lines.push(
-        `  ${safe(issue.message)}`,
+        wrap(safe(issue.message), 2, columns),
         style('dim', `    ${tilde(issue.path)}`),
       )
   }
-  if (summary.partial)
-    lines.push(
-      '',
-      ...(report.nestedSearch.status === 'partial'
-        ? [safe(report.nestedSearch.message)]
-        : []),
-      'Some locations could not be fully checked; this report is incomplete.',
-    )
   const count = (kind: AuditFinding['kind']) =>
     report.findings.filter((item) => item.kind === kind).length
   const names = new Set(report.entries.map((item) => item.name.toLowerCase()))
+  lines.push('')
+  if (report.entries.length)
+    lines.push(
+      wrap(
+        `Also found: ${plural(count('matching'), 'skill')} with identical copies, ${plural(count('shared'), 'skill')} sharing one folder between tools, ${plural(names.size, 'skill name')}.`,
+        0,
+        columns,
+      ),
+    )
   lines.push(
-    '',
-    `Also found: ${plural(count('matching'), 'matching definition')}, ${plural(count('shared'), 'shared file')}, ${plural(names.size, 'skill name')}.`,
     style(
       'dim',
-      'Expected discovery follows tool documentation, not what a running session loaded.',
-    ),
-    style(
-      'dim',
-      'Run skill-layer to compare copies and copy fix prompts, or add --json for an agent.',
+      wrap(
+        'Expected discovery follows tool documentation, not what a running session loaded.',
+        0,
+        columns,
+      ),
     ),
   )
+  if (report.findings.some((finding) => finding.kind !== 'shared'))
+    lines.push(
+      style(
+        'dim',
+        wrap(
+          'Run npx skill-layer to compare copies and copy fix prompts, or add --json for an agent.',
+          0,
+          columns,
+        ),
+      ),
+    )
   return `${lines.join('\n')}\n`
 }

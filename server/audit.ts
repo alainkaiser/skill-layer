@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
-import type { Dir } from 'node:fs'
-import { lstat, opendir, realpath, stat } from 'node:fs/promises'
+import { constants, type Dir } from 'node:fs'
+import { access, lstat, opendir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import {
   basename,
@@ -254,15 +254,38 @@ export async function auditSkills(
     const expanded = projectPath.startsWith('~/')
       ? join(userHome, projectPath.slice(2))
       : projectPath
+    const shown = hasControlCharacters(projectPath)
+      ? 'This project folder'
+      : projectPath
+    const cannotOpen = () =>
+      new HttpError(400, `Can’t open ${shown}. Check its permissions.`)
     try {
       project = await realpath(expanded)
-      if (!(await stat(project)).isDirectory()) throw new Error('Not a folder')
-      if (project === userHome) throw new Error('Home is not a project')
+    } catch (error) {
+      throw hasCode(error, 'EACCES')
+        ? cannotOpen()
+        : new HttpError(400, `No folder at ${shown}.`)
+    }
+    let folder: boolean
+    try {
+      folder = (await stat(project)).isDirectory()
     } catch {
+      throw cannotOpen()
+    }
+    if (!folder)
       throw new HttpError(
         400,
-        'Choose an existing project folder, separate from your home folder.',
+        `${shown} is a file. Choose the folder that contains it.`,
       )
+    if (project === userHome)
+      throw new HttpError(
+        400,
+        'That is your home folder, which the audit always checks. Choose a project inside it, or leave the project out.',
+      )
+    try {
+      await access(project, constants.R_OK | constants.X_OK)
+    } catch {
+      throw cannotOpen()
     }
   }
   const settings: HarnessSettings = await readHarnessSettings(
@@ -758,7 +781,7 @@ async function findNestedRoots(
       incomplete: [
         limit,
         count
-          ? `Couldn’t open ${count} project ${count === 1 ? 'folder' : 'folders'}, starting with ${relative(project, unopened[0]) || '.'}. Skill folders inside ${count === 1 ? 'it' : 'them'} may be missing from this report.`
+          ? `Couldn’t open ${count} project ${count === 1 ? 'folder' : 'folders'}, starting with ${relative(project, unopened[0]) || 'the project folder itself'}. Skill folders inside ${count === 1 ? 'it' : 'them'} may be missing from this report.`
           : '',
       ]
         .filter(Boolean)

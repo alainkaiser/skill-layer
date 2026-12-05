@@ -31,19 +31,17 @@ test('terminal report names conflicting copies, their readers and tool behavior'
   const text = formatAuditReport(report, { home: base })
   assert.match(text, /^Skill Layer audit · 1 skill name to review\n/)
   assert.match(text, /4 skill locations · user folders only/)
-  assert.match(
-    text,
-    / {2}Grok Build +2 skills expected · 4 expected locations\n/,
-  )
-  assert.match(
-    text,
-    /Grok Build CLI +2 skills expected · 3 expected locations\n/,
-  )
+  assert.match(text, / {2}Grok Build +2 skills · 4 expected locations\n/)
+  assert.match(text, /Grok Build CLI +2 skills · 3 expected locations\n/)
   assert.match(
     text,
     /Different definitions \(1\)\n {2}deploy\n {4}~\/\.agents\/skills\/deploy\/SKILL\.md\n {6}read by Codex, Grok Build, Grok Build CLI\n {4}~\/\.claude\/skills\/deploy\/SKILL\.md\n {6}read by Claude Code, Grok Build, Grok Build CLI\n {4}Grok Build: 2 copies may be found.*\n {4}Grok Build CLI: 2 copies may be found/,
   )
-  assert.match(text, /Also found: 1 matching definition, 0 shared files/)
+  assert.match(
+    text,
+    /Also found: 1 skill with identical copies, 0 skills sharing one folder between tools/,
+  )
+  assert.match(text, /Run npx skill-layer to compare copies/)
   assert.doesNotMatch(text, /One way|Another way/)
 })
 
@@ -60,6 +58,33 @@ test('terminal report for a clean scan says so and applies styles only through t
     style: (format, text) => `<${format}>${text}</${format}>`,
   })
   assert.match(styled, /^<bold>Skill Layer audit<\/bold> · No issues found/)
+})
+
+test('terminal report for an empty scan says nothing was found', async (t) => {
+  const { base } = await home(t)
+  const report = await auditSkills({}, { home: base, systemRoots: [] })
+  const text = formatAuditReport(report, { home: base })
+  assert.match(
+    text,
+    /^Skill Layer audit · No skills found in the scanned locations\n/,
+  )
+  assert.doesNotMatch(text, /Also found|compare copies/)
+})
+
+test('terminal report wraps long notes under their own indent', async (t) => {
+  const { base, skill } = await home(t)
+  await skill('.agents/skills', 'deploy', 'One way')
+  await skill('.claude/skills', 'deploy', 'Another way')
+  const report = await auditSkills({}, { home: base, systemRoots: [] })
+  const lines = formatAuditReport(report, { home: base, columns: 60 }).split(
+    '\n',
+  )
+  const note = lines.findIndex((line) => line.startsWith('    Grok Build: '))
+  assert.ok(note > 0, 'note printed')
+  assert.ok(
+    lines[note + 1].startsWith('    ') && !lines[note + 1].startsWith('     '),
+  )
+  assert.ok(lines.every((line) => line.length <= 60 || line.includes('/')))
 })
 
 test('terminal report escapes control characters from folder names', async (t) => {

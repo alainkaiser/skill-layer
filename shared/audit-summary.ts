@@ -66,7 +66,12 @@ export function auditSummary(report: AuditReport) {
     problems,
     checked,
     partial,
-    clean: !namesToReview && !problems && !checked && !partial,
+    clean:
+      !namesToReview &&
+      !problems &&
+      !checked &&
+      !partial &&
+      report.entries.length > 0,
     headline: namesToReview
       ? `${plural(namesToReview, 'skill name', 'skill names')} to review`
       : problems
@@ -75,6 +80,8 @@ export function auditSummary(report: AuditReport) {
           ? `${plural(checked, 'skill', 'skills')} with checks to review`
           : partial
             ? 'Scan incomplete'
-            : 'No issues found in the scanned locations',
+            : report.entries.length
+              ? 'No issues found in the scanned locations'
+              : 'No skills found in the scanned locations',
   }
 }

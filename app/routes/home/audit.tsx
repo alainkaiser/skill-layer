@@ -479,19 +479,22 @@ function Results({ report, stale }: { report: AuditReport; stale: boolean }) {
             {summary.headline}
           </h2>
           <p className="mt-1 text-muted-foreground tabular-nums">
-            {report.entries.length} skill locations ·{' '}
+            {report.entries.length}{' '}
+            {report.entries.length === 1 ? 'skill location' : 'skill locations'}{' '}
+            ·{' '}
             {report.projectPath
               ? `user folders and ${tilde(report, report.projectPath)}`
               : 'user folders only'}{' '}
-            ·{' '}
+            · scanned{' '}
             {new Date(report.scannedAt).toLocaleTimeString([], {
               hour: '2-digit',
               minute: '2-digit',
+              second: '2-digit',
             })}
           </p>
           {stale && (
             <p role="status" className="mt-1 text-sm">
-              The folder changed. Scan again to include it.
+              The project folder above changed. Run the audit again to use it.
             </p>
           )}
         </div>
@@ -524,8 +527,11 @@ function Results({ report, stale }: { report: AuditReport; stale: boolean }) {
         </>
       ) : (
         <p className="mt-6 max-w-[64ch] text-muted-foreground">
-          Nothing needs a decision. Every tool gets one version of each skill it
-          finds.
+          {report.entries.length === 0
+            ? 'No SKILL.md files were found. Open “Scan locations and settings” to see where the audit looked.'
+            : summary.partial
+              ? 'No conflicts in the folders that could be read.'
+              : 'Nothing needs a decision. Every tool gets one version of each skill it finds.'}
         </p>
       )}
       <section aria-label="No action needed" className="mt-12">
@@ -547,7 +553,7 @@ function Results({ report, stale }: { report: AuditReport; stale: boolean }) {
             <FindingList report={report} kind="shared" />
           </Reference>
           <Reference
-            summary={`All ${skillNames} ${skillNames === 1 ? 'skill' : 'skills'} by tool`}
+            summary={`${skillNames === 1 ? '1 skill' : `All ${skillNames} skills`} by tool`}
             count={skillNames}
           >
             <AllSkills report={report} />
@@ -583,7 +589,7 @@ export function LocalAudit() {
     setRunning(true)
     setError('')
     try {
-      const result = await scanLocalSkills(project, controller.signal)
+      const result = await scanLocalSkills(project.trim(), controller.signal)
       if (!controller.signal.aborted) {
         setReport(result)
         setScannedFor(project.trim())
@@ -626,7 +632,7 @@ export function LocalAudit() {
           anywhere.
         </p>
         <Form className="mt-6 max-w-xl" onFormSubmit={() => void scan()}>
-          <Field name="project">
+          <Field name="project" invalid={!!error}>
             <FieldLabel>
               Project folder{' '}
               <span className="font-normal text-muted-foreground">
@@ -638,7 +644,9 @@ export function LocalAudit() {
               value={project}
               readOnly={running}
               placeholder="/path/to/your/project"
-              aria-describedby="audit-scope"
+              aria-describedby={
+                error ? 'audit-error audit-scope' : 'audit-scope'
+              }
               spellCheck={false}
               autoCapitalize="off"
               onValueChange={(value) => {
@@ -646,6 +654,15 @@ export function LocalAudit() {
                 setError('')
               }}
             />
+            {error && (
+              <p
+                id="audit-error"
+                role="alert"
+                className="field-copy text-destructive"
+              >
+                {error}
+              </p>
+            )}
           </Field>
           <p id="audit-scope" className="-mt-2 text-muted-foreground">
             Leave blank for your user skill folders only. A project adds its
@@ -664,17 +681,27 @@ export function LocalAudit() {
                   running && 'animate-pulse motion-reduce:animate-none',
                 )}
               />
-              {running ? 'Scanning…' : report ? 'Scan again' : 'Run audit'}
+              {running
+                ? 'Running audit…'
+                : report
+                  ? 'Run audit again'
+                  : 'Run audit'}
             </Button>
+            {running && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  requestRef.current?.abort()
+                  setRunning(false)
+                }}
+              >
+                Cancel
+              </Button>
+            )}
             <span role="status" className="text-muted-foreground">
               {running ? 'Reading local skill definitions…' : ''}
             </span>
           </div>
-          {error && (
-            <p role="alert" className="text-destructive">
-              {error}
-            </p>
-          )}
         </Form>
         {report && <Results key={report.id} report={report} stale={stale} />}
         <Disclosure

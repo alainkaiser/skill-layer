@@ -32,10 +32,10 @@ $ npx skill-layer audit
 Skill Layer audit · 1 skill name to review
 6 skill locations · user folders and ~/code/shop
 
-  Claude Code     2 skills expected · 2 expected locations
-  Codex           3 skills expected · 3 expected locations
-  Grok Build      4 skills expected · 5 expected locations
-  Grok Build CLI  4 skills expected · 5 expected locations
+  Claude Code     2 skills · 2 expected locations
+  Codex           3 skills · 3 expected locations
+  Grok Build      4 skills · 5 expected locations
+  Grok Build CLI  4 skills · 5 expected locations
 
 Different definitions (1)
   deploy
@@ -45,6 +45,10 @@ Different definitions (1)
       read by Claude Code, Grok Build, Grok Build CLI
     Grok Build: 2 copies may be found. Grok Build’s documentation doesn’t say which one is used.
     Grok Build CLI: 2 copies may be found. The Grok Build CLI’s documentation doesn’t say which one is used.
+
+Also found: 0 skills with identical copies, 0 skills sharing one folder between tools, 5 skill names.
+Expected discovery follows tool documentation, not what a running session loaded.
+Run npx skill-layer to compare copies and copy fix prompts, or add --json for an agent.
 ```
 
 Needs Node 22.22 or later, 24 or 26. The audit reports what each tool's documentation says it finds, not what a running session loaded.

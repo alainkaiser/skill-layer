@@ -224,11 +224,11 @@ test('request validation rejects arbitrary root overrides and relative or nonexi
   })
   await assert.rejects(
     auditSkills({ projectPath: join(home, 'absent') }, { home }),
-    /existing project folder/,
+    /No folder at .*absent\./,
   )
   await assert.rejects(
     auditSkills({ projectPath: home }, { home }),
-    /separate from your home/,
+    /That is your home folder/,
   )
   await assert.rejects(auditSkills({}, { home, signal: AbortSignal.abort() }), {
     name: 'AbortError',
@@ -835,7 +835,7 @@ test('Codex skips skill files its parser rejects and keeps the ones it repairs',
   )
   assert.match(
     formatAuditReport(report, { home: await realpath(home) }),
-    / {2}Codex +3 skills expected · 3 expected · 6 disabled locations\n/,
+    / {2}Codex +3 skills · 3 expected, 6 disabled locations\n/,
   )
 })
 

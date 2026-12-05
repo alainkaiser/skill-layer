@@ -92,7 +92,7 @@ test('fix prompts quote scanned data, state uncertainty and ask before changes',
   )
   assert.match(
     prompt,
-    /group numbers don’t indicate which copy is newer or preferred/,
+    /variant numbers don’t indicate which copy is newer or preferred/,
   )
   assert.match(prompt, /Codex expected \("User skills"\)/)
   assert.match(prompt, /Codex: 2 copies may be listed/)

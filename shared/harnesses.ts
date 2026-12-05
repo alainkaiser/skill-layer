@@ -47,7 +47,7 @@ export const visibilityLabels: Record<Visibility['state'], string> = {
   conditional: 'conditional',
   disabled: 'disabled',
   unknown: 'unknown',
-  'not-listed': 'not a listed location',
+  'not-listed': 'not a documented location',
 }
 
 type Rule = [Visibility['state'], string]
