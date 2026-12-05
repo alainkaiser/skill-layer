@@ -57,3 +57,31 @@ test('damaged, oversized and non-collection links are rejected with guidance', a
     (error: Error) => !/damaged/.test(error.message),
   )
 })
+
+test('links that hold an invalid collection keep its specific message', async () => {
+  const { id, collections, ...reference } = skill
+  await assert.rejects(
+    readCollectionLink(
+      await link(
+        JSON.stringify({ skillLayerCollection: 2, name: 'Next', skills: [] }),
+      ),
+    ),
+    /unsupported format/,
+  )
+  await assert.rejects(
+    readCollectionLink(
+      await link(
+        JSON.stringify({
+          skillLayerCollection: 1,
+          name: 'Twice',
+          skills: [reference, reference],
+        }),
+      ),
+    ),
+    /repeated references/,
+  )
+  await assert.rejects(
+    readCollectionLink(await link('not json')),
+    /doesn’t hold a Skill Layer collection/,
+  )
+})

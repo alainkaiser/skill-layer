@@ -310,11 +310,22 @@ export function Sidebar({
                   )
                   return
                 }
+                let value: unknown
                 try {
-                  setRestore(parseLibrary(JSON.parse(await file.text())))
+                  value = JSON.parse(await file.text())
                 } catch {
                   toast.error(
                     'This file isn’t a Skill Layer library export. Choose the JSON file saved by Export library.',
+                  )
+                  return
+                }
+                try {
+                  setRestore(parseLibrary(value))
+                } catch (error) {
+                  toast.error(
+                    error instanceof Error
+                      ? error.message
+                      : 'This library export could not be read.',
                   )
                 }
               }}

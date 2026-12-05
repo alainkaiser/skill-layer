@@ -1,6 +1,6 @@
 import {
   MAX_COLLECTION_BYTES,
-  readSharedCollection,
+  parseSharedCollection,
   type SharedCollection,
 } from './collection-sharing.js'
 
@@ -85,11 +85,13 @@ export async function readCollectionLink(
     if (error === tooLarge) throw error
     throw invalid
   }
+  let value: unknown
   try {
-    return readSharedCollection(text)
+    value = JSON.parse(text)
   } catch {
     throw new Error(
       'This link doesn’t hold a Skill Layer collection. Ask the sender to copy the link again.',
     )
   }
+  return parseSharedCollection(value)
 }
