@@ -81,7 +81,7 @@ function location(report: AuditReport, entry: AuditEntry, index: number) {
 function coverage(report: AuditReport) {
   const lines = [
     `Scanned at ${report.scannedAt}${report.projectPath ? ` with project ${quote(report.projectPath)}` : ' (user folders only)'}.`,
-    `Discovery rules come from tool documentation checked on ${rulesCheckedOn}; nothing was verified in a running session, and files on disk are not proof that a tool loaded them.`,
+    `Discovery rules come from tool documentation checked on ${rulesCheckedOn} and the folders Codex 0.172.0 lists; nothing was verified in a running session, and files on disk are not proof that a tool loaded them.`,
   ]
   const partial = report.roots.filter((root) => root.status === 'partial')
   if (partial.length)

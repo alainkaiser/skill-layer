@@ -28,6 +28,8 @@ import {
   readHarnessSettings,
 } from './harnesses.js'
 import {
+  type CodexReading,
+  codexReading,
   linkedPaths,
   openaiPolicy,
   parseYaml,
@@ -92,6 +94,7 @@ type ReadSkill = Omit<AuditEntry, 'contentGroup' | 'id' | 'visibility'> & {
   depth: number
   area: string
   flags: ReturnType<typeof readMetadata>['flags']
+  codex: CodexReading
   codexManualOnly: boolean
   checks: { kind: AuditIssue['kind']; message: string }[]
 }
@@ -400,10 +403,11 @@ export async function auditSkills(
       }
       const bytes = await readInspected(file, limits.fileBytes, scanSignal)
       totalBytes += bytes.length
-      const parsed = readMetadata(
-        new TextDecoder('utf-8', { fatal: true }).decode(bytes),
-        basename(directory),
-      )
+      const content = new TextDecoder('utf-8', {
+        fatal: true,
+        ignoreBOM: true,
+      }).decode(bytes)
+      const parsed = readMetadata(content, basename(directory))
       const checks: ReadSkill['checks'] = [...parsed.problems]
       const folder = await realpath(directory)
       const missing: string[] = []
@@ -466,6 +470,7 @@ export async function auditSkills(
         depth: task.depth,
         area: scan.area,
         flags: parsed.flags,
+        codex: codexReading(content, basename(directory)),
         codexManualOnly,
         checks,
       })
@@ -742,9 +747,29 @@ async function findNestedRoots(
   signal?: AbortSignal,
 ): Promise<{ roots: NestedRoot[]; incomplete: string }> {
   const roots: NestedRoot[] = []
+  const unopened: string[] = []
   const queue = [{ directory: project, depth: 0 }]
   let entries = 0
   const deadline = AbortSignal.any([scanSignal, AbortSignal.timeout(5_000)])
+  const result = (limit = '') => {
+    const count = unopened.length
+    return {
+      roots,
+      incomplete: [
+        limit,
+        count
+          ? `Couldn’t open ${count} project ${count === 1 ? 'folder' : 'folders'}, starting with ${relative(project, unopened[0]) || '.'}. Skill folders inside ${count === 1 ? 'it' : 'them'} may be missing from this report.`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    }
+  }
+  const recordUnopened = (error: unknown, path: string) => {
+    deadline.throwIfAborted()
+    if (!hasCode(error, 'ENOENT') && !hasCode(error, 'ENOTDIR'))
+      unopened.push(path)
+  }
   try {
     while (queue.length) {
       const next = queue.shift()
@@ -752,19 +777,17 @@ async function findNestedRoots(
       let dir: Dir
       try {
         dir = await opendir(next.directory)
-      } catch {
-        deadline.throwIfAborted()
+      } catch (error) {
+        recordUnopened(error, next.directory)
         continue
       }
       try {
         for await (const child of dir) {
           deadline.throwIfAborted()
           if (++entries > limits.nestedEntries)
-            return {
-              roots,
-              incomplete:
-                'Nested project folders were searched only partly (20,000-entry limit). Skill folders deeper in the project may be missing from this report.',
-            }
+            return result(
+              'Nested project folders were searched only partly (20,000-entry limit). Skill folders deeper in the project may be missing from this report.',
+            )
           if (!child.isDirectory()) continue
           const location = nestedLocations.find(
             (item) => child.name === `.${item}`,
@@ -781,14 +804,12 @@ async function findNestedRoots(
                   location,
                 })
                 if (roots.length >= limits.nestedRoots)
-                  return {
-                    roots,
-                    incomplete:
-                      'More than 50 nested skill folders were found; the rest were not scanned.',
-                  }
+                  return result(
+                    'More than 50 nested skill folders were found; the rest were not scanned.',
+                  )
               }
-            } catch {
-              deadline.throwIfAborted()
+            } catch (error) {
+              recordUnopened(error, join(next.directory, child.name))
             }
             continue
           }
@@ -810,11 +831,9 @@ async function findNestedRoots(
   } catch (error) {
     signal?.throwIfAborted()
     if (!deadline.aborted) throw error
-    return {
-      roots,
-      incomplete:
-        'Nested project folders were searched only partly (time limit). Skill folders deeper in the project may be missing from this report.',
-    }
+    return result(
+      'Nested project folders were searched only partly (time limit). Skill folders deeper in the project may be missing from this report.',
+    )
   }
-  return { roots, incomplete: '' }
+  return result()
 }
