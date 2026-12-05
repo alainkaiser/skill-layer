@@ -203,7 +203,8 @@ export function SaveDialog({
                 onKeyDown={(event) => {
                   if (
                     event.key === 'Enter' &&
-                    (event.metaKey || event.ctrlKey)
+                    !event.shiftKey &&
+                    !event.nativeEvent.isComposing
                   ) {
                     event.preventDefault()
                     event.currentTarget.form?.requestSubmit()
@@ -225,9 +226,6 @@ export function SaveDialog({
               Public GitHub sources. Only references are saved; nothing is
               installed.{' '}
               <span className="max-sm:hidden">
-                <kbd className="font-sans">⌘</kbd>/
-                <kbd className="font-sans">Ctrl</kbd>
-                {' + '}
                 <kbd className="font-sans">Enter</kbd> to continue.
               </span>
             </p>
