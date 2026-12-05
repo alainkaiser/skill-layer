@@ -51,7 +51,7 @@ export function SkillDescription({
               aria-controls={id}
               aria-label={`Show ${expanded ? 'less' : 'more'} description for ${name}`}
               onClick={() => setExpanded((value) => !value)}
-              className="focus-ring min-h-6 pointer-coarse:min-h-10 shrink-0 rounded-sm text-muted-foreground text-sm underline decoration-muted-foreground/40 underline-offset-2 hover:text-foreground sm:text-xs"
+              className="focus-ring min-h-6 pointer-coarse:min-h-10 shrink-0 rounded-sm text-muted-foreground text-sm underline decoration-muted-foreground/40 underline-offset-2 hover:text-accent-foreground sm:text-xs"
             >
               {expanded ? 'Show less' : 'Show more'}
             </button>

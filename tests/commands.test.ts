@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import {
   skillCommands,
@@ -28,8 +28,8 @@ test('commands combine skills from a source and delegate tool selection to CLI',
       skill('terraform', 'owner/infra'),
     ]),
     [
-      'npx skills add owner/repo \\\n  --skill react design',
-      'npx skills add owner/infra \\\n  --skill terraform',
+      'npx skills add owner/repo --skill react design',
+      'npx skills add owner/infra --skill terraform',
     ],
   )
   assert.deepEqual(skillCommands([]), [])
@@ -53,6 +53,41 @@ test('shell metacharacters remain literal arguments in generated POSIX commands'
     { encoding: 'utf8' },
   )
   assert.equal(output, `skills\nadd\n${source}\n--skill\n${name}\n`)
+})
+
+test('copied commands keep each argument literal in PowerShell and POSIX shells', (t) => {
+  const names = [
+    'react',
+    '@scoped',
+    'Design & UX',
+    "design's",
+    'Designer’s kit',
+    '$(printf BAD) $HOME',
+  ]
+  const source = 'owner/repo/skills/a#release%2Fv1'
+  const command = skillCommands(names.map((name) => skill(name, source)))[0]
+  const expected = `skills\nadd\n${source}\n--skill\n${names.join('\n')}\n`
+  const sh = execFileSync(
+    '/bin/sh',
+    ['-c', `npx() { printf '%s\\n' "$@"; }; ${command}`],
+    { encoding: 'utf8' },
+  )
+  assert.equal(sh, expected)
+  const pwsh = spawnSync(
+    'pwsh',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `function npx { foreach ($arg in $args) { [Console]::Out.Write("$arg\`n") } }; ${command}`,
+    ],
+    { encoding: 'utf8' },
+  )
+  if (pwsh.error) {
+    t.skip('PowerShell is not installed')
+    return
+  }
+  assert.equal(pwsh.stdout, expected, pwsh.stderr)
 })
 
 test('saved sources link to their GitHub folder at the saved ref', () => {

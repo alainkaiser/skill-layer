@@ -47,12 +47,13 @@ export const visibilityLabels: Record<Visibility['state'], string> = {
   conditional: 'conditional',
   disabled: 'disabled',
   unknown: 'unknown',
-  'not-listed': 'not a listed location',
+  'not-listed': 'not a documented location',
 }
 
 type Rule = [Visibility['state'], string]
 
 // Documented locations per tool, checked on rulesCheckedOn against ruleSources.
+// Codex folders also follow what Codex 0.172.0 lists, which reads .codex/skills too.
 // Project rules assume the tool starts in, or opens, the chosen project folder.
 // "{area}" is the nested folder relative to the project.
 const rules: Record<string, Partial<Record<Harness, Rule>>> = {
@@ -67,7 +68,7 @@ const rules: Record<string, Partial<Record<Harness, Rule>>> = {
     'grok-build-cli': ['expected', 'Reads Claude Code skills'],
   },
   'user:codex': {
-    codex: ['unknown', 'Not listed in current Codex docs'],
+    codex: ['expected', 'Older user folder Codex still reads'],
     'grok-build': ['expected', 'Compatibility location'],
   },
   'user:cursor': { 'grok-build': ['expected', 'User skills'] },
@@ -82,7 +83,7 @@ const rules: Record<string, Partial<Record<Harness, Rule>>> = {
     'grok-build-cli': ['expected', 'Reads Claude Code skills'],
   },
   'project:codex': {
-    codex: ['unknown', 'Not listed in current Codex docs'],
+    codex: ['expected', 'Older repository folder Codex still reads'],
     'grok-build': ['expected', 'Compatibility location'],
   },
   'project:cursor': { 'grok-build': ['expected', 'Project skills'] },

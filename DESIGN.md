@@ -178,10 +178,10 @@ A warm near-black neutral ladder, a warm white that doubles as the primary actio
 ### Secondary
 - **Signal Blue** (`ring`): focus outlines, the text caret, the landing stage's typing caret, the text-selection tint (at 34%), the arrival flash on a newly saved skill row (at 22%), and the "conditional" location icon in the audit.
 - **Blue Wash** (`accent`): Signal Blue mixed 14% into the panel. The background of selected skill rows, the current sidebar item, the current collection in landing illustrations, the clean-audit status disc and the shared-collection notice.
-- **Pale Signal** (`accent-foreground`): text and icons that sit on Blue Wash, the wordmark's period, the Copied check, toast icons, the URL fragment in the share illustration, and the hover color of plain text links.
+- **Pale Signal** (`accent-foreground`): text and icons that sit on Blue Wash, the wordmark's period, the Copied check, success toast icons, the URL fragment in the share illustration, and the hover color of plain text links.
 
 ### Tertiary
-- **Alarm Red** (`destructive`): field errors, disabled locations and failing notes in the audit, the error notice. Used as text or as a 5–30% tint, never as a button fill.
+- **Alarm Red** (`destructive`): field errors, error toast icons, disabled locations and failing notes in the audit, the error notice, and the confirm button of a destructive dialog (red text on a 15% tint). Used as text or as a 5–30% tint, never as a button fill.
 - **Amber Notice** (`caution`): skills to review in the audit; text in the terminal preview, a 30% disc behind the audit status icon.
 
 ### Neutral
@@ -278,13 +278,13 @@ The signature for anything runnable: a Code Well pill with a hairline border, an
 16px (20px on small screens), 4px radius, Control Edge border on Graphite Panel. Checked and indeterminate fill Bone White with a Kiln Black check that pops in from 60% scale over 180ms.
 
 ### Navigation
-Sidebar items are 36px rows (40px on touch) with an icon, label and tabular count, 8px radius, Ash text. Hover fills Lifted Graphite; the current item is Blue Wash with Pale Signal text. Landing header links are Ash pill-shaped text links that brighten on hover.
+Sidebar items are 36px rows (40px below md) with an icon, label and tabular count, 8px radius, Ash text. Every row shares this geometry: 12px inset, a 16px icon column with a 10px gap, and one count column. That covers Import collection, Local audit and the account actions too, and the 24px avatar centers on the icon column. Hover fills Lifted Graphite over 150ms ease-out; the current item is Blue Wash with Pale Signal text. A row's menu button tints with 10% of the row's text color on hover and while its menu is open, and the row stays lit while that menu is open. Landing header links are Ash pill-shaped text links that brighten on hover.
 
 ### Skill Rows
 Rows separated by hairlines, a checkbox, a medium title and Ash description, the source in mono. Hover tints with canvas at 70%; selected rows sit on Blue Wash; a newly saved row flashes Signal Blue at 22% and fades over 1.8s.
 
 ### Dialogs, Menus and Toasts
-Dialogs are 32rem max, 12px radius, Graphite Panel with a Hairline ring and the Pop shadow, over a 60% black backdrop with a 3px blur; they enter by fading and rising 8px from 98% scale with the expo ease-out. Footers sit on canvas at 40% behind a hairline. Menus are 8px-radius panels with 4px padding and the Pop shadow. Toasts sit bottom-right on Graphite Panel with a Hairline border and Pale Signal icons.
+Dialogs are 32rem max, 12px radius, Graphite Panel with a Hairline ring and the Pop shadow, over a 60% black backdrop with a 3px blur; they enter by fading and rising 8px from 98% scale with the expo ease-out. Footers sit on canvas at 40% behind a hairline. Menus are 8px-radius panels with 4px padding and the Pop shadow. Toasts sit bottom-right on Graphite Panel with a Hairline border; success icons are Pale Signal and error icons Alarm Red. Every toast is a full sentence ending in a period.
 
 ### Terminal Preview
 A 20px-radius (`rounded.stage`) Code Well figure with a Hairline ring and the Stage shadow, the same corner as the stages it sits beside. A 40px header bar behind a hairline carries the working path in mono on the left and a plain "Example output" label in 11px Ash Geist on the right, so sample output never reads as the user's own. The body is mono at 12px (12.5px from `sm`), line-height 1.7, with an Ash `$` prompt and Amber Notice for counts to review. Each transcript line is its own block with a hanging indent set in `ch`, so a wrapped line stays under its own level; on narrow screens lines wrap and paths break only after a slash (`/` plus a word-break opportunity), and from `sm` lines hold on one row and scroll horizontally.

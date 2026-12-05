@@ -7,7 +7,7 @@ Skill Layer has two parts that never talk to each other:
 
 ## Local setup
 
-1. Use Node 26, the version in `.node-version`. The published CLI also supports Node 22.13+ and 24, as declared in `engines`.
+1. Use Node 26, the version in `.node-version`. The published CLI also supports Node 22.22+ and 24, as declared in `engines`. The 22 floor follows React Router, the highest floor among the runtime dependencies.
 2. Run `npm ci`.
 3. Copy `.env.example` to `.env.local` and add the development Supabase project's URL and publishable key.
 4. Run `npm run dev` and open `http://127.0.0.1:5173`.
@@ -24,7 +24,7 @@ Run these one after another, because they share the `dist/` and `build/` outputs
 | `npm run test:database` | Every migration applied as a non-superuser, permissions, account isolation, account deletion, document validation, overlapping saves | Docker and `postgres:17-alpine` |
 | `npm run check:package` | Installs a packed tarball and runs its launcher, terminal audit, browser audit, comparison and busy-port messages | npm registry access |
 
-GitHub's Check workflow runs all three on Node 26, then the unit tests and package check again on Node 22.13. Vercel runs `check:build` before it serves a deployment.
+GitHub's Check workflow runs all three on Node 26, then the unit tests and package check again on Node 22.22. The package check installs with `--engine-strict`, so a dependency that raises its Node floor fails there. Vercel runs `check:build` before it serves a deployment.
 
 ## Environments
 

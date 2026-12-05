@@ -3,8 +3,10 @@ import { authContext } from '~/services/auth.server'
 import type { Route } from './+types/auth'
 
 export async function loader({ request, params, context }: Route.LoaderArgs) {
+  if (params.operation === 'login' || params.operation === 'logout')
+    return redirect('/', 303)
   if (params.operation !== 'callback')
-    throw new Response('Use POST.', { status: 405 })
+    throw new Response('Not found.', { status: 404 })
   const url = new URL(request.url)
   const code = url.searchParams.get('code')
   if (!code || code.length > 4096 || url.searchParams.has('error'))

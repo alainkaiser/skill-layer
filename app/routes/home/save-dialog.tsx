@@ -138,12 +138,14 @@ export function SaveDialog({
         className="max-w-xl"
         footer={
           <div className="flex items-center justify-end gap-2">
-            <DialogClose
-              disabled={busy === 'save'}
-              render={<Button variant="ghost" />}
-            >
-              Cancel
-            </DialogClose>
+            {!allSaved && (
+              <DialogClose
+                disabled={busy === 'save'}
+                render={<Button variant="ghost" />}
+              >
+                Cancel
+              </DialogClose>
+            )}
             {allSaved ? (
               <DialogClose render={<Button variant="primary" />}>
                 Done
@@ -164,7 +166,9 @@ export function SaveDialog({
                   : busy === 'lookup'
                     ? 'Previewing…'
                     : candidates
-                      ? `Save ${chosen.length === 1 ? 'skill' : `${chosen.length} skills`}`
+                      ? chosen.length === 0
+                        ? 'Save skills'
+                        : `Save ${chosen.length === 1 ? 'skill' : `${chosen.length} skills`}`
                       : 'Preview skills'}
                 {!candidates && <ArrowRight aria-hidden="true" />}
               </Button>
@@ -203,7 +207,8 @@ export function SaveDialog({
                 onKeyDown={(event) => {
                   if (
                     event.key === 'Enter' &&
-                    (event.metaKey || event.ctrlKey)
+                    !event.shiftKey &&
+                    !event.nativeEvent.isComposing
                   ) {
                     event.preventDefault()
                     event.currentTarget.form?.requestSubmit()
@@ -218,18 +223,19 @@ export function SaveDialog({
                   setBusy(null)
                 }}
                 placeholder="Paste a skills.sh link, GitHub link, or npx skills add command…"
-                className="focus-ring max-h-40 min-h-20 w-full resize-none rounded-md border border-control-border bg-background py-2 pr-3 pl-9 text-base [field-sizing:content] placeholder:text-muted-foreground sm:text-sm"
+                className="focus-ring max-h-40 min-h-20 w-full resize-none rounded-md border border-control-border bg-background py-2 pr-3 pl-9 text-base [field-sizing:content] placeholder:text-muted-foreground aria-invalid:border-destructive sm:text-sm"
               />
             </div>
             <p id="reference-help" className="text-muted-foreground text-xs">
               Public GitHub sources. Only references are saved; nothing is
-              installed.{' '}
-              <span className="max-sm:hidden">
-                <kbd className="font-sans">⌘</kbd>/
-                <kbd className="font-sans">Ctrl</kbd>
-                {' + '}
-                <kbd className="font-sans">Enter</kbd> to continue.
-              </span>
+              installed.
+              {(!candidates || chosen.length > 0) && (
+                <span className="max-sm:hidden">
+                  {' '}
+                  <kbd className="font-sans">Enter</kbd> to{' '}
+                  {candidates ? 'save' : 'continue'}.
+                </span>
+              )}
             </p>
             {error && (
               <p
@@ -316,7 +322,7 @@ export function SaveDialog({
                         htmlFor="preview-all"
                         className="field-copy cursor-pointer text-muted-foreground"
                       >
-                        Select all {savable.length}
+                        Select all
                       </label>
                     </div>
                   )}

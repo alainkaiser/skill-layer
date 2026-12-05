@@ -203,12 +203,17 @@ test('CLI help, version, terminal audit and argument errors', async () => {
   )
   for (const [args, message] of [
     [['--port', '65536', '--no-open'], /Port must be an integer/],
-    [['--unexpected'], /Unknown option/],
+    [
+      ['--unexpected'],
+      /Unknown option '--unexpected'\. Run npx skill-layer --help\./,
+    ],
+    [['audit', '--project'], /argument missing\. Run npx skill-layer --help\./],
     [['status'], /Unknown command 'status'/],
     [['audit', '--port', '1'], /--port applies to the browser audit/],
-    [['--json'], /--json applies to skill-layer audit/],
+    [['--json'], /--json applies to npx skill-layer audit/],
     [['audit', '--project', project, '--user-only'], /either --project/],
-    [['audit', '--project', home], /separate from your home folder/],
+    [['audit', '--project', home], /That is your home folder/],
+    [['audit', '--project', join(home, 'missing')], /No folder at .*missing\./],
   ] as const)
     await assert.rejects(
       run(process.execPath, [cli, ...args], { env }),

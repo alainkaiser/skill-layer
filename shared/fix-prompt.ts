@@ -18,8 +18,8 @@ const quote = (value: string) => JSON.stringify(value)
 
 export const findingTitles: Record<AuditFinding['kind'], string> = {
   conflict: 'Different definitions',
-  matching: 'Matching definitions',
-  shared: 'Shared file',
+  matching: 'Identical copies',
+  shared: 'Shared folder',
   'claude-precedence': 'Claude Code precedence',
 }
 
@@ -39,7 +39,7 @@ export function describeState(state: CompareState | null) {
   if (state.type === 'link')
     return `folder or broken link → ${quote(state.linkTarget)}`
   const parts = [
-    `version ${state.variant}`,
+    `variant ${state.variant}`,
     formatBytes(state.bytes ?? 0),
     state.lines === null
       ? 'binary'
@@ -59,7 +59,7 @@ function location(report: AuditReport, entry: AuditEntry, index: number) {
   const root = report.roots.find((item) => item.id === entry.rootId)
   const lines = [
     `${index + 1}. ${quote(entry.path)}`,
-    `   Location: ${quote(root?.label ?? 'unknown')}; content group ${entry.contentGroup}; declared name ${quote(entry.name)}`,
+    `   Location: ${quote(root?.label ?? 'unknown')}; SKILL.md variant ${entry.contentGroup}; declared name ${quote(entry.name)}`,
   ]
   if (entry.path !== entry.target)
     lines.push(`   Resolves to ${quote(entry.target)}`)
@@ -81,7 +81,7 @@ function location(report: AuditReport, entry: AuditEntry, index: number) {
 function coverage(report: AuditReport) {
   const lines = [
     `Scanned at ${report.scannedAt}${report.projectPath ? ` with project ${quote(report.projectPath)}` : ' (user folders only)'}.`,
-    `Discovery rules come from tool documentation checked on ${rulesCheckedOn}; nothing was verified in a running session, and files on disk are not proof that a tool loaded them.`,
+    `Discovery rules come from tool documentation checked on ${rulesCheckedOn} and the folders Codex 0.172.0 lists; nothing was verified in a running session, and files on disk are not proof that a tool loaded them.`,
   ]
   const partial = report.roots.filter((root) => root.status === 'partial')
   if (partial.length)
@@ -108,7 +108,7 @@ function comparison(result: CompareResult, entries: AuditEntry[]) {
   for (const copy of result.copies) {
     const index = entries.findIndex((entry) => entry.id === copy.entryId)
     lines.push(
-      `- Copy ${copy.label} = location ${index + 1}: ${copy.status}${copy.sameFolderAs ? `, same folder as copy ${copy.sameFolderAs}` : ''}, ${copy.files} files${copy.packageGroup ? `, folder group ${copy.packageGroup}` : ''}${copy.notes.length ? `; ${copy.notes.join(' ')}` : ''}`,
+      `- Copy ${copy.label} = location ${index + 1}: ${copy.status}${copy.sameFolderAs ? `, same folder as copy ${copy.sameFolderAs}` : ''}, ${copy.files} ${copy.files === 1 ? 'file' : 'files'}${copy.packageGroup ? `, folder variant ${copy.packageGroup}` : ''}${copy.notes.length ? `; ${copy.notes.join(' ')}` : ''}`,
     )
   }
   if (result.definitionBody !== 'unknown')
@@ -119,7 +119,7 @@ function comparison(result: CompareResult, entries: AuditEntry[]) {
     lines.push(`- No differing files; ${result.identicalFiles} identical.`)
   else {
     lines.push(
-      `- ${result.differences.length} differing paths; ${result.identicalFiles} identical:`,
+      `- ${result.differences.length} differing ${result.differences.length === 1 ? 'path' : 'paths'}; ${result.identicalFiles} identical:`,
     )
     for (const file of result.differences.slice(0, 40))
       lines.push(
@@ -152,11 +152,13 @@ export function findingPrompt(
   ]
   if (finding.kind === 'conflict')
     lines.push(
-      'The SKILL.md files differ. Locations with the same content group have identical SKILL.md files; group numbers don’t indicate which copy is newer or preferred.',
+      'The SKILL.md files differ. Locations with the same SKILL.md variant have identical SKILL.md files; variant numbers don’t indicate which copy is newer or preferred.',
     )
   else if (finding.kind === 'matching')
     lines.push(
-      'The SKILL.md files are identical in separate files. That shows definition equality only, not that the complete folders (scripts, references, assets) match.',
+      compare
+        ? 'The SKILL.md files are identical in separate files.'
+        : 'The SKILL.md files are identical in separate files. That shows definition equality only, not that the complete folders (scripts, references, assets) match.',
     )
   else if (finding.kind === 'claude-precedence')
     lines.push(
@@ -183,7 +185,9 @@ export function findingPrompt(
     finding.kind === 'claude-precedence'
       ? '2. Confirm with /skills which copy my session uses, then help me decide whether the other copies should stay, be renamed or be removed.'
       : finding.kind === 'matching'
-        ? '2. Compare the complete folders before suggesting any consolidation, and tell me which tools would be affected.'
+        ? compare
+          ? '2. The complete folders were compared above. Explain any differences, and tell me which tools would be affected by consolidating them.'
+          : '2. Compare the complete folders before suggesting any consolidation, and tell me which tools would be affected.'
         : '2. Explain what differs and which tools are affected. Don’t assume any copy is newer or preferred; ask which instructions I intend to keep.',
   )
   if (entries.some((entry) => entry.synced))

@@ -19,6 +19,7 @@ export function CopyPrompt({ prompt }: { prompt: () => string }) {
       await navigator.clipboard.writeText(text)
       setCopied(true)
       setFallback('')
+      setTimeout(() => setCopied(false), 1800)
     } catch {
       setCopied(false)
       setFallback(text)
@@ -28,7 +29,7 @@ export function CopyPrompt({ prompt }: { prompt: () => string }) {
     <>
       <Button size="small" onClick={copy}>
         {copied ? (
-          <Check aria-hidden="true" />
+          <Check aria-hidden="true" className="text-accent-foreground" />
         ) : (
           <ClipboardCopy aria-hidden="true" />
         )}
@@ -49,7 +50,7 @@ export function CopyPrompt({ prompt }: { prompt: () => string }) {
             value={fallback}
             rows={8}
             spellCheck={false}
-            className="focus-ring w-full resize-none rounded-md border border-control-border bg-muted/40 p-3 font-mono text-base sm:text-xs"
+            className="focus-ring w-full resize-none rounded-md border border-control-border bg-muted/40 p-4 font-mono text-base sm:text-xs"
           />
         </div>
       )}

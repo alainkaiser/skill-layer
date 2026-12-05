@@ -64,7 +64,7 @@ export function SkillActions({
                     await navigator.clipboard.writeText(
                       skillCommands([skill])[0],
                     )
-                    toast.success(`Install command for ${skill.title} copied`)
+                    toast.success(`Install command for ${skill.title} copied.`)
                   } catch {
                     toast.error(
                       'Clipboard access is unavailable. Use Get commands to select the text.',
@@ -119,6 +119,7 @@ export function SkillActions({
           title={`Remove “${skill.title}”?`}
           description="Removes this reference from your library, all collections, and your current selection. Installed skills are unaffected."
           confirmLabel="Remove from library"
+          pendingLabel="Removing…"
           triggerRef={triggerRef}
           removedFocusRef={fallbackFocusRef}
           onClose={() => setConfirming(false)}

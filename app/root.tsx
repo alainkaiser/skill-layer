@@ -9,11 +9,15 @@ import {
   ScrollRestoration,
 } from 'react-router'
 import type { Route } from './+types/root'
+import { buttonClassName } from './components/ui/button'
 import { Toaster } from './components/ui/toaster'
+import { Wordmark } from './components/ui/wordmark'
 import { authMiddleware } from './services/auth.server'
 import './app.css'
 
 export const middleware = [authMiddleware]
+
+export const meta: Route.MetaFunction = () => [{ title: 'Skill Layer' }]
 
 export const links: Route.LinksFunction = () =>
   [geist, geistMono].map((href) => ({
@@ -32,6 +36,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="theme-color" content="#1a1918" />
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <Meta />
         <Links />
       </head>
@@ -61,22 +66,20 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const notFound = isRouteErrorResponse(error) && error.status === 404
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-3 p-6">
-      <h1 className="font-semibold text-xl">
+      <Wordmark className="mb-6 text-xl" />
+      <h1 className="text-balance font-[520] text-[1.75rem] leading-tight tracking-[-0.02em]">
         {notFound ? 'Page not found' : 'Something went wrong'}
       </h1>
       <p className="text-muted-foreground">
         {notFound
-          ? 'This address does not exist.'
-          : error instanceof Error
-            ? error.message
-            : 'The server could not open your library. Your saved data has not been reset.'}
+          ? 'There is no page at this address.'
+          : 'Skill Layer hit an unexpected error.'}
       </p>
-      <a
-        href="/"
-        className="font-medium text-primary underline underline-offset-2"
-      >
-        Try again
-      </a>
+      <div className="mt-3">
+        <a href="/" className={buttonClassName({ variant: 'primary' })}>
+          {notFound ? 'Back to Skill Layer' : 'Try again'}
+        </a>
+      </div>
       {import.meta.env.DEV && error instanceof Error && (
         <pre className="overflow-auto text-xs">{error.stack}</pre>
       )}

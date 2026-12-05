@@ -90,9 +90,20 @@ export async function importCollection(
   return { library, result }
 }
 
+async function localFetch(input: string, init: RequestInit) {
+  try {
+    return await fetch(input, init)
+  } catch (error) {
+    if (init.signal?.aborted) throw error
+    throw new Error(
+      'Skill Layer is no longer running. Run npx skill-layer again and open the address it prints.',
+    )
+  }
+}
+
 export async function auditDefaults(signal: AbortSignal) {
   const response = await checkedResponse(
-    await fetch('/api/audit/defaults', {
+    await localFetch('/api/audit/defaults', {
       headers: { 'X-Skill-Layer': '1' },
       signal,
     }),
@@ -113,7 +124,7 @@ export async function scanLocalSkills(
   signal: AbortSignal,
 ) {
   const response = await checkedResponse(
-    await fetch('/api/audit', {
+    await localFetch('/api/audit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Skill-Layer': '1' },
       body: JSON.stringify({ projectPath }),
@@ -129,7 +140,7 @@ export async function compareSkillCopies(
   signal: AbortSignal,
 ) {
   const response = await checkedResponse(
-    await fetch('/api/audit/compare', {
+    await localFetch('/api/audit/compare', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Skill-Layer': '1' },
       body: JSON.stringify({ reportId, entryIds }),

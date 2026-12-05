@@ -1,9 +1,11 @@
 import type { Skill } from '../../shared/library.js'
 
+/** Quotes for POSIX shells and PowerShell, which also ends strings at typographic quotes. */
 export function shellArgument(value: string) {
-  return /^[a-zA-Z0-9_./:@-]+$/.test(value) && !value.startsWith('-')
-    ? value
-    : `'${value.replaceAll("'", "'\\''")}'`
+  if (/^[\w./:-][\w./:@-]*$/.test(value) && !value.startsWith('-')) return value
+  if (!/['‘’‚‛]/.test(value)) return `'${value}'`
+  if (!/["“”„$`\\!]/.test(value)) return `"${value}"`
+  return `'${value.replaceAll("'", "'\\''")}'`
 }
 
 export function installedSkillName(name: string) {
@@ -42,7 +44,7 @@ export function skillCommands(skills: Skill[]) {
   }
   return [...sources].map(
     ([source, names]) =>
-      `npx skills add ${shellArgument(source)} \\\n  --skill ${[...names].map(shellArgument).join(' ')}`,
+      `npx skills add ${shellArgument(source)} --skill ${[...names].map(shellArgument).join(' ')}`,
   )
 }
 

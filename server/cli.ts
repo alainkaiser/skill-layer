@@ -13,13 +13,14 @@ import { startServer } from './http.js'
 const help = `Skill Layer local audit
 
 Usage:
-  skill-layer [--port PORT] [--no-open]
+  npx skill-layer [--port PORT] [--no-open]
       Open the interactive audit in your browser.
-  skill-layer audit [--project PATH | --user-only] [--json]
+  npx skill-layer audit [--project PATH | --user-only] [--json]
       Print the audit in the terminal.
 
 Options:
-  --port PORT     Listen on 127.0.0.1 (default: PORT or an available port)
+  --port PORT     Port on 127.0.0.1 (default: $PORT if set, otherwise any
+                  free port)
   --no-open       Print the URL without opening a browser
   --project PATH  Project folder to include (default: the current folder,
                   unless it is your home folder)
@@ -27,6 +28,9 @@ Options:
   --json          Print the complete report as JSON
   -v, --version   Show the version
   -h, --help      Show this help
+
+Exit status is 0 when the audit ran, including when it reports findings, and 1
+when it could not run.
 
 Skill Layer only reads skill folders. It never installs, edits or removes skills.
 `
@@ -36,11 +40,21 @@ const commandOptions = {
   audit: new Set(['project', 'user-only', 'json']),
 }
 
-function portNumber(value: string): number {
+function portNumber(value: string, fromEnvironment: boolean): number {
   if (!/^\d+$/.test(value) || Number(value) > 65_535)
-    throw new Error('Port must be an integer between 0 and 65535.')
+    throw new Error(
+      fromEnvironment
+        ? 'The PORT environment variable must be an integer between 0 and 65535. Unset it or pass --port.'
+        : 'Port must be an integer between 0 and 65535.',
+    )
   return Number(value)
 }
+
+const parseErrors = new Set([
+  'ERR_PARSE_ARGS_UNKNOWN_OPTION',
+  'ERR_PARSE_ARGS_INVALID_OPTION_VALUE',
+  'ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL',
+])
 
 function version(): string {
   const manifest: unknown = JSON.parse(
@@ -109,13 +123,17 @@ async function printAudit(values: {
           home: realpathSync(homedir()),
           style: (format, text) =>
             styleText(format, text, { stream: process.stdout }),
+          columns: process.stdout.isTTY ? process.stdout.columns : undefined,
         }),
   )
 }
 
 async function openAudit(values: { port?: string; 'no-open': boolean }) {
   const fromEnvironment = values.port === undefined && !!process.env.PORT
-  const port = portNumber(values.port ?? process.env.PORT ?? '0')
+  const port = portNumber(
+    values.port ?? process.env.PORT ?? '0',
+    fromEnvironment,
+  )
   const staticDir = fileURLToPath(new URL('../../build/audit', import.meta.url))
   let app: Awaited<ReturnType<typeof startServer>>
   try {
@@ -164,22 +182,39 @@ async function openAudit(values: { port?: string; 'no-open': boolean }) {
   }
 }
 
+function parse(args: string[]) {
+  try {
+    return parseArgs({
+      args,
+      options: {
+        port: { type: 'string' },
+        'no-open': { type: 'boolean', default: false },
+        project: { type: 'string' },
+        'user-only': { type: 'boolean', default: false },
+        json: { type: 'boolean', default: false },
+        version: { type: 'boolean', short: 'v', default: false },
+        help: { type: 'boolean', short: 'h', default: false },
+      },
+      strict: true,
+      allowPositionals: true,
+      tokens: true,
+    })
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      typeof error.code === 'string' &&
+      parseErrors.has(error.code)
+    )
+      throw new Error(
+        `${error.message.split(/\.\s|\n/)[0].replace(/\.?$/, '.')} Run npx skill-layer --help.`,
+      )
+    throw error
+  }
+}
+
 export async function main(args: string[] = process.argv.slice(2)) {
-  const { values, positionals, tokens } = parseArgs({
-    args,
-    options: {
-      port: { type: 'string' },
-      'no-open': { type: 'boolean', default: false },
-      project: { type: 'string' },
-      'user-only': { type: 'boolean', default: false },
-      json: { type: 'boolean', default: false },
-      version: { type: 'boolean', short: 'v', default: false },
-      help: { type: 'boolean', short: 'h', default: false },
-    },
-    strict: true,
-    allowPositionals: true,
-    tokens: true,
-  })
+  const { values, positionals, tokens } = parse(args)
   if (values.help) {
     process.stdout.write(help)
     return
@@ -190,15 +225,15 @@ export async function main(args: string[] = process.argv.slice(2)) {
   }
   if (positionals.length > 1 || (positionals[0] && positionals[0] !== 'audit'))
     throw new Error(
-      `Unknown command '${positionals.join(' ')}'. Run skill-layer --help.`,
+      `Unknown command '${positionals.join(' ')}'. Run npx skill-layer --help.`,
     )
   const command = positionals[0] === 'audit' ? 'audit' : 'open'
   for (const token of tokens)
     if (token.kind === 'option' && !commandOptions[command].has(token.name))
       throw new Error(
         command === 'audit'
-          ? `--${token.name} applies to the browser audit, not skill-layer audit.`
-          : `--${token.name} applies to skill-layer audit.`,
+          ? `--${token.name} applies to the browser audit, not npx skill-layer audit.`
+          : `--${token.name} applies to npx skill-layer audit.`,
       )
   if (command === 'audit') await printAudit(values)
   else await openAudit(values)

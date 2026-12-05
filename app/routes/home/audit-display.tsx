@@ -214,9 +214,9 @@ export function CopiesTable({
                   title="SKILL.md variant"
                   className="no-underline sm:hidden"
                 >
-                  Ver
+                  Var
                 </abbr>
-                <span className="max-sm:hidden">SKILL.md</span>
+                <span className="max-sm:hidden">Variant</span>
               </th>
             )}
             {harnesses.map((harness) => (
@@ -313,14 +313,16 @@ export function Disclosure({
       <summary className="focus-ring flex cursor-pointer list-none items-start gap-2 rounded-sm py-3 [&::-webkit-details-marker]:hidden">
         <ChevronRight
           aria-hidden="true"
-          className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none [details[open]>summary>&]:rotate-90"
+          className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none sm:mt-0.5 [details[open]>summary>&]:rotate-90"
         />
-        <span className="min-w-0 flex-1">{summary}</span>
-        {meta && (
-          <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-            {meta}
-          </span>
-        )}
+        <span className="flex min-w-0 flex-1 items-baseline gap-2">
+          <span className="min-w-0 flex-1">{summary}</span>
+          {meta && (
+            <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
+              {meta}
+            </span>
+          )}
+        </span>
       </summary>
       <div className="pb-4 pl-6">{children}</div>
     </details>

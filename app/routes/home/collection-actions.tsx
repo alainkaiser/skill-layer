@@ -42,7 +42,8 @@ export function CollectionActions({
           ref={triggerRef}
           render={<Button variant="ghost" size="icon" />}
           aria-label={`Actions for ${collection.name}`}
-          className="mx-1 pointer-coarse:mx-2 shrink-0"
+          title="Collection actions"
+          className="mx-1 pointer-coarse:mx-2 shrink-0 hover:bg-current/10 data-popup-open:bg-current/10"
         >
           <Ellipsis aria-hidden="true" />
         </Menu.Trigger>
@@ -68,13 +69,14 @@ export function CollectionActions({
                 onClick={() => openDialog('rename')}
                 className="flex min-h-9 pointer-coarse:min-h-12 cursor-pointer items-center gap-2 rounded px-2.5 text-sm outline-none data-highlighted:bg-muted"
               >
-                <Pencil className="size-4" aria-hidden="true" /> Rename
+                <Pencil className="size-4" aria-hidden="true" /> Rename…
               </Menu.Item>
+              <Menu.Separator className="my-1 h-px bg-border" />
               <Menu.Item
                 onClick={() => openDialog('delete')}
                 className="flex min-h-9 pointer-coarse:min-h-12 cursor-pointer items-center gap-2 rounded px-2.5 text-destructive text-sm outline-none data-highlighted:bg-destructive/10"
               >
-                <Trash2 className="size-4" aria-hidden="true" /> Delete
+                <Trash2 className="size-4" aria-hidden="true" /> Delete…
               </Menu.Item>
             </Menu.Popup>
           </Menu.Positioner>
@@ -106,6 +108,7 @@ export function CollectionActions({
           title={`Delete “${collection.name}”?`}
           description="Only the collection will be deleted. Its skills will stay in your library and in any other collections. Your current selection will stay the same."
           confirmLabel="Delete collection"
+          pendingLabel="Deleting…"
           triggerRef={triggerRef}
           removedFocusRef={deletedFocusRef}
           onClose={() => setDialog(null)}

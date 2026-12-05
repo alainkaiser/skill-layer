@@ -98,7 +98,7 @@ function requestScope(request: Request) {
     }
     if (![...outgoing.values()].some((cookie) => !cookie.removal))
       outgoing.clear()
-    throw new Response('Supabase could not verify your session. Try again.', {
+    throw new Response('The sign-in service could not be reached.', {
       status: 503,
     })
   }
