@@ -68,7 +68,7 @@ export async function readCollectionLink(
   data: string,
 ): Promise<SharedCollection> {
   const invalid = new Error(
-    'This collection link is incomplete or damaged. Ask for the link again, or paste the copied collection instead.',
+    'This collection link is incomplete or damaged. Ask the sender to copy the link again.',
   )
   if (!data || data.length > maxEncodedLength || !/^[\w-]+$/.test(data))
     throw invalid
@@ -85,5 +85,11 @@ export async function readCollectionLink(
     if (error === tooLarge) throw error
     throw invalid
   }
-  return readSharedCollection(text)
+  try {
+    return readSharedCollection(text)
+  } catch {
+    throw new Error(
+      'This link doesn’t hold a Skill Layer collection. Ask the sender to copy the link again.',
+    )
+  }
 }

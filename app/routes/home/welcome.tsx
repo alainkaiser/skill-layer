@@ -11,6 +11,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '~/components/ui/button'
 import { Path } from '~/components/ui/path'
+import { Wordmark } from '~/components/ui/wordmark'
 import { cn } from '~/lib/cn'
 import {
   linkedCollectionData,
@@ -30,21 +31,27 @@ function GitHubMark() {
   )
 }
 
-function Wordmark({ className }: { className?: string }) {
-  return (
-    <span className={cn('font-semibold tracking-[-0.04em]', className)}>
-      skill layer<span className="text-accent-foreground">.</span>
-    </span>
-  )
-}
-
 function SignIn({ placement }: { placement: 'header' | 'hero' }) {
   const header = placement === 'header'
+  const [pending, setPending] = useState(false)
+  useEffect(() => {
+    const reset = () => setPending(false)
+    window.addEventListener('pageshow', reset)
+    return () => window.removeEventListener('pageshow', reset)
+  }, [])
   return (
-    <form method="post" action="/auth/login">
+    <form
+      method="post"
+      action="/auth/login"
+      onSubmit={(event) => {
+        if (pending) event.preventDefault()
+        else setPending(true)
+      }}
+    >
       <Button
         type="submit"
         variant={header ? 'secondary' : 'primary'}
+        aria-busy={pending || undefined}
         className={cn(
           'rounded-full',
           header
@@ -52,51 +59,81 @@ function SignIn({ placement }: { placement: 'header' | 'hero' }) {
             : 'h-10 px-4 text-[15px] shadow-[0_8px_24px_-10px_rgb(244_242_238/0.35)] sm:h-11 sm:px-5',
         )}
       >
-        <GitHubMark />
-        {header ? 'Sign in' : 'Continue with GitHub'}
+        {!header && <GitHubMark />}
+        {pending
+          ? 'Opening GitHub…'
+          : header
+            ? 'Sign in'
+            : 'Continue with GitHub'}
       </Button>
     </form>
   )
 }
 
+function AuditLink() {
+  return (
+    <a
+      href="#audit"
+      className="touch-target focus-ring inline-flex h-10 items-center rounded-full border border-foreground/15 px-4 font-medium text-[15px] transition-colors duration-150 hover:bg-muted sm:h-11 sm:px-5"
+    >
+      <span className="sm:hidden">Local audit</span>
+      <span className="max-sm:hidden">How to run the audit</span>
+    </a>
+  )
+}
+
 export function CopyCommand({ command }: { command: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const commandRef = useRef<HTMLSpanElement>(null)
   return (
-    <div className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-code py-1 pr-1 pl-4 font-mono text-sm">
-      <span className="wrap-anywhere min-w-0">
-        <span aria-hidden="true" className="text-muted-foreground">
-          ${' '}
+    <div className="inline-flex max-w-full flex-col items-start">
+      <div className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-code py-1 pr-1 pl-4 font-mono text-sm">
+        <span className="wrap-anywhere min-w-0">
+          <span
+            aria-hidden="true"
+            className="select-none text-muted-foreground"
+          >
+            ${' '}
+          </span>
+          <span ref={commandRef}>{command}</span>
         </span>
-        {command}
-      </span>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="rounded-full"
-        aria-label={`Copy ${command}`}
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(command)
-            setState('copied')
-            setTimeout(() => setState('idle'), 1800)
-          } catch {
-            setState('failed')
-          }
-        }}
-      >
-        {state === 'copied' ? (
-          <Check aria-hidden="true" className="text-accent-foreground" />
-        ) : (
-          <ClipboardCopy aria-hidden="true" />
+        <Button
+          variant="ghost"
+          size="icon"
+          className="rounded-full"
+          aria-label={`Copy ${command}`}
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(command)
+              setState('copied')
+              setTimeout(() => setState('idle'), 1800)
+            } catch {
+              setState('failed')
+              if (commandRef.current)
+                getSelection()?.selectAllChildren(commandRef.current)
+            }
+          }}
+        >
+          {state === 'copied' ? (
+            <Check aria-hidden="true" className="text-accent-foreground" />
+          ) : (
+            <ClipboardCopy aria-hidden="true" />
+          )}
+        </Button>
+      </div>
+      <p
+        aria-live="polite"
+        className={cn(
+          'text-[13px] text-muted-foreground',
+          state === 'failed' ? 'mt-2 w-0 min-w-full' : 'sr-only',
         )}
-      </Button>
-      <span aria-live="polite" className="sr-only">
+      >
         {state === 'copied'
           ? 'Copied'
           : state === 'failed'
-            ? 'Clipboard unavailable. Select the command to copy it.'
+            ? 'Clipboard access is unavailable. The command is selected, so copy it with your keyboard.'
             : ''}
-      </span>
+      </p>
     </div>
   )
 }
@@ -133,6 +170,23 @@ const terminalLines: TerminalLine[] = [
     parts: [['6 skill locations · user folders and ~/code/shop', 'muted']],
   },
   { indent: 0, parts: [] },
+  ...(
+    [
+      ['Claude Code', '2 skills · 2 expected locations'],
+      ['Codex', '3 skills · 3 expected locations'],
+      ['Grok Build', '4 skills · 5 expected locations'],
+      ['Grok Build CLI', '4 skills · 5 expected locations'],
+    ] as const
+  ).map(
+    ([tool, summary]): TerminalLine => ({
+      indent: 2,
+      parts: [
+        [tool.padEnd(16), null],
+        [summary, 'muted'],
+      ],
+    }),
+  ),
+  { indent: 0, parts: [] },
   { indent: 0, parts: [['Different definitions (1)', 'strong']] },
   { indent: 2, parts: [['deploy', null]] },
   { indent: 4, parts: [['~/.agents/skills/deploy/SKILL.md', null]] },
@@ -146,6 +200,10 @@ const terminalLines: TerminalLine[] = [
     parts: [['read by Claude Code, Grok Build, Grok Build CLI', 'muted']],
   },
   { indent: 4, parts: [['Grok Build: 2 copies may be found.', 'caution']] },
+  {
+    indent: 4,
+    parts: [['Grok Build CLI: 2 copies may be found.', 'caution']],
+  },
 ]
 
 export function AuditPreview({ className }: { className?: string }) {
@@ -167,7 +225,7 @@ export function AuditPreview({ className }: { className?: string }) {
         <span className="font-mono">~/code/shop</span>
         <span>Example output</span>
       </div>
-      <pre className="scroll-area overflow-x-auto p-5 font-mono text-[12px] text-foreground/90 leading-[1.7] sm:p-6 sm:text-[12.5px]">
+      <pre className="overflow-x-auto p-5 font-mono text-[12px] text-foreground/90 leading-[1.7] [scrollbar-width:thin] sm:p-6 sm:text-[12.5px]">
         {terminalLines.map(({ indent, parts }, index) => (
           <span
             key={parts.map(([text]) => text).join('') || `blank-${index}`}
@@ -207,7 +265,8 @@ const pastedSkill: StageSkill = {
   source: 'vercel-labs/ui/packages/core/skills/ui-sdk',
 }
 const pastedLink = 'https://skills.sh/vercel-labs/ui/ui-sdk'
-const stageCommands = [...frontendSkills, pastedSkill].map(
+const stageSkills = [...frontendSkills, pastedSkill]
+const stageCommands = stageSkills.map(
   (skill) => `npx skills add ${skill.source} --skill ${skill.name}`,
 )
 
@@ -326,7 +385,7 @@ function StageCheck({ checked }: { checked: boolean }) {
   return (
     <span
       className={cn(
-        'flex size-4 shrink-0 items-center justify-center rounded-[5px] border transition-[background-color,border-color,color] duration-200',
+        'flex size-4 shrink-0 items-center justify-center rounded-sm border transition-[background-color,border-color,color] duration-200',
         checked
           ? 'border-primary bg-primary text-primary-foreground'
           : 'border-control-border text-transparent',
@@ -344,10 +403,10 @@ function LibraryStage() {
   const typing = frame.typed > 0
   const saving = frame.saving
   const hasArrived = frame.arrived
-  const rows = [...frontendSkills, pastedSkill]
   const checkedCount = frame.checked
   const showCommands = frame.commands
-  const [copied, setCopied] = useState(false)
+  const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const commandsRef = useRef<HTMLPreElement>(null)
 
   return (
     <figure ref={stageRef} className="stage">
@@ -403,9 +462,16 @@ function LibraryStage() {
             >
               <Link2 className="size-3.5 shrink-0 text-muted-foreground" />
               {typing ? (
-                <span className={cn('truncate', saving && 'opacity-60')}>
-                  {typed}
-                  {!saving && <span className="stage-caret" />}
+                <span
+                  className={cn(
+                    'flex min-w-0 flex-1 justify-end overflow-hidden',
+                    saving && 'opacity-60',
+                  )}
+                >
+                  <span className="min-w-full shrink-0 whitespace-nowrap">
+                    {typed}
+                    {!saving && <span className="stage-caret" />}
+                  </span>
                 </span>
               ) : (
                 <span className="truncate font-sans text-[13px] text-muted-foreground">
@@ -420,12 +486,13 @@ function LibraryStage() {
               )}
             </div>
             <ul className="mt-3">
-              {rows.map((skill, index) => (
+              {stageSkills.map((skill, index) => (
                 <li
                   key={skill.name}
                   aria-hidden={skill === pastedSkill && !hasArrived}
                   className={cn(
-                    'flex items-center gap-3.5 border-border not-first:border-t py-3.5',
+                    '-mx-3 flex items-center gap-3.5 border-border not-first:border-t px-3 py-3.5 transition-colors duration-200',
+                    index < checkedCount && 'bg-accent',
                     skill === pastedSkill &&
                       (hasArrived ? 'stage-arrive' : 'invisible'),
                   )}
@@ -457,14 +524,16 @@ function LibraryStage() {
                     await navigator.clipboard.writeText(
                       stageCommands.join('\n'),
                     )
-                    setCopied(true)
-                    setTimeout(() => setCopied(false), 1800)
+                    setCopy('copied')
+                    setTimeout(() => setCopy('idle'), 1800)
                   } catch {
-                    setCopied(false)
+                    setCopy('failed')
+                    if (commandsRef.current)
+                      getSelection()?.selectAllChildren(commandsRef.current)
                   }
                 }}
               >
-                {copied ? (
+                {copy === 'copied' ? (
                   <Check
                     aria-hidden="true"
                     className="text-accent-foreground"
@@ -472,22 +541,40 @@ function LibraryStage() {
                 ) : (
                   <ClipboardCopy aria-hidden="true" />
                 )}
-                {copied ? 'Copied' : 'Copy commands'}
+                {copy === 'copied' ? 'Copied' : 'Copy commands'}
               </Button>
             </div>
+            <p aria-live="polite" className="text-[13px] text-muted-foreground">
+              {copy === 'failed' && (
+                <span className="mt-2 block">
+                  Clipboard access is unavailable. The commands are selected, so
+                  copy them with your keyboard.
+                </span>
+              )}
+            </p>
             {showCommands ? (
-              <pre className="stage-commands scroll-area mt-4 overflow-x-auto whitespace-pre font-mono text-[11.5px] text-foreground/90 leading-[1.8] md:min-h-[8.25rem]">
-                {stageCommands.map((command) => (
-                  <span key={command} className="block">
-                    {command}
+              <pre
+                ref={commandsRef}
+                className="stage-commands mt-4 min-h-[8.25rem] whitespace-normal font-mono text-[11.5px] text-foreground/90 leading-[1.8]"
+              >
+                {stageSkills.map((skill) => (
+                  <span
+                    key={skill.name}
+                    className="block pl-[2ch] -indent-[2ch]"
+                  >
+                    <span className="whitespace-nowrap">npx skills add</span>{' '}
+                    <Path value={skill.source} />{' '}
+                    <span className="whitespace-nowrap">
+                      --skill {skill.name}
+                    </span>
                   </span>
                 ))}
               </pre>
             ) : (
-              <p className="mt-4 text-[13px] text-muted-foreground md:min-h-[8.25rem]">
+              <p className="mt-4 min-h-[8.25rem] text-[13px] text-muted-foreground">
                 {checkedCount
-                  ? `${checkedCount} selected`
-                  : 'Select skills to get their install commands.'}
+                  ? `${checkedCount} ${checkedCount === 1 ? 'skill' : 'skills'} selected`
+                  : 'Select skills to copy their install commands.'}
               </p>
             )}
           </div>
@@ -500,7 +587,7 @@ function LibraryStage() {
             Select skills to copy their install commands.
           </span>
         </span>
-        <span className="flex items-center gap-3 text-muted-foreground">
+        <span className="ml-auto flex items-center gap-3 text-muted-foreground">
           {animated && (
             <button
               type="button"
@@ -540,7 +627,7 @@ function Section({
     <section
       id={id}
       className={cn(
-        'site-container mx-auto scroll-mt-4 pt-28 sm:pt-36',
+        'site-container mx-auto -scroll-mt-16 pt-28 sm:-scroll-mt-24 sm:pt-36',
         className,
       )}
     >
@@ -588,21 +675,40 @@ export function Welcome({ notice }: { notice: string | null }) {
     { name: string; count: number } | { error: string } | null
   >(null)
   useEffect(() => {
-    const data = linkedCollectionData(window.location.hash)
-    if (!data) return
-    readCollectionLink(data).then(
-      (collection) => {
-        sessionStorage.setItem(pendingCollectionKey, data)
-        setShared({ name: collection.name, count: collection.skills.length })
-      },
-      (error: unknown) =>
-        setShared({
-          error:
-            error instanceof Error
-              ? error.message
-              : 'This collection link could not be opened.',
-        }),
-    )
+    let latest = 0
+    const open = (data: string) => {
+      const run = ++latest
+      readCollectionLink(data).then(
+        (collection) => {
+          if (run !== latest) return
+          sessionStorage.setItem(pendingCollectionKey, data)
+          setShared({ name: collection.name, count: collection.skills.length })
+        },
+        (error: unknown) => {
+          if (run !== latest) return
+          sessionStorage.removeItem(pendingCollectionKey)
+          setShared({
+            error:
+              error instanceof Error
+                ? error.message
+                : 'This collection link could not be opened.',
+          })
+        },
+      )
+    }
+    const pending =
+      linkedCollectionData(window.location.hash) ??
+      sessionStorage.getItem(pendingCollectionKey)
+    if (pending) open(pending)
+    const onHashChange = () => {
+      const data = linkedCollectionData(window.location.hash)
+      if (data) open(data)
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => {
+      latest = -1
+      window.removeEventListener('hashchange', onHashChange)
+    }
   }, [])
   return (
     <div className="welcome min-h-dvh bg-canvas">
@@ -652,7 +758,7 @@ export function Welcome({ notice }: { notice: string | null }) {
             <p
               role="status"
               className={cn(
-                'mt-8 max-w-xl rounded-xl border px-4 py-3 text-[15px]',
+                'wrap-anywhere mt-8 max-w-xl rounded-xl border px-4 py-3 text-[15px]',
                 'error' in shared
                   ? 'border-destructive/30 bg-destructive/10'
                   : 'border-ring/30 bg-accent text-accent-foreground',
@@ -660,7 +766,11 @@ export function Welcome({ notice }: { notice: string | null }) {
             >
               {'error' in shared
                 ? shared.error
-                : `Someone shared “${shared.name}” with you. Sign in to preview its ${shared.count} ${shared.count === 1 ? 'skill' : 'skills'} and choose whether to add the collection.`}
+                : `Someone shared “${shared.name}” with you. ${
+                    shared.count
+                      ? `Sign in to preview its ${shared.count} ${shared.count === 1 ? 'skill' : 'skills'} and choose whether to add the collection.`
+                      : 'It has no skills yet. Sign in to add the collection.'
+                  }`}
             </p>
           )}
           {notice && (
@@ -676,17 +786,11 @@ export function Welcome({ notice }: { notice: string | null }) {
             className="mt-7 flex flex-wrap items-center gap-3 sm:mt-9"
           >
             <SignIn placement="hero" />
-            <a
-              href="#audit"
-              className="touch-target focus-ring inline-flex h-10 items-center rounded-full border border-foreground/15 px-4 font-medium text-[15px] transition-colors duration-150 hover:bg-muted sm:h-11 sm:px-5"
-            >
-              <span className="sm:hidden">Local audit</span>
-              <span className="max-sm:hidden">How to run the audit</span>
-            </a>
+            <AuditLink />
           </div>
           <p className="mt-4 text-[13px] text-muted-foreground">
             Skill Layer saves references. Run the commands in your project to
-            install skills. GitHub sign-in doesn't request repository access.
+            install skills. GitHub sign-in doesn’t request repository access.
           </p>
           <div className="mt-10 sm:mt-20">
             <LibraryStage />
@@ -753,7 +857,7 @@ export function Welcome({ notice }: { notice: string | null }) {
               <h2 className="max-w-[18ch] text-balance font-[520] text-[2rem] leading-[1.1] tracking-[-0.02em] sm:text-[2.5rem]">
                 Check for conflicting skills
               </h2>
-              <p className="mt-5 max-w-[50ch] text-[17px] text-muted-foreground leading-[1.6]">
+              <p className="mt-4 max-w-[50ch] text-[17px] text-muted-foreground leading-[1.6]">
                 The audit looks for different definitions of the same skill. It
                 uses tool documentation and your settings to show which copies
                 Claude Code, Codex, Grok Build and the Grok Build CLI are
@@ -766,10 +870,11 @@ export function Welcome({ notice }: { notice: string | null }) {
               <div className="mt-8">
                 <CopyCommand command="npx skill-layer" />
               </div>
-              <p className="mt-3 text-[13px] text-muted-foreground">
+              <p className="mt-3 max-w-[50ch] text-[13px] text-muted-foreground">
                 Run this in your project folder to open the audit in your
-                browser. Use Node.js 24 or 26. If you're on Node.js 22, use
-                22.22 or later.
+                browser. Add <code className="font-mono">audit</code> to print
+                the report in your terminal. Use Node.js 24 or 26. If you’re on
+                Node.js 22, use 22.22 or later.
               </p>
               <a
                 href={`${repository}#audit-the-skills-on-your-machine`}
@@ -796,12 +901,7 @@ export function Welcome({ notice }: { notice: string | null }) {
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <SignIn placement="hero" />
-              <a
-                href="#audit"
-                className="touch-target focus-ring inline-flex h-11 items-center rounded-full border border-foreground/15 px-5 font-medium text-[15px] transition-colors duration-150 hover:bg-muted"
-              >
-                How to run the audit
-              </a>
+              <AuditLink />
             </div>
           </div>
         </Section>

@@ -167,6 +167,9 @@
       animation-timeline: scroll();
       animation-range: 360px 420px;
     }
+    &:hover {
+      --header-cta-fill: var(--color-primary-hover);
+    }
   }
 
   .tick-rule {
@@ -272,7 +275,7 @@
 @keyframes header-cta {
   to {
     border-color: transparent;
-    background-color: var(--color-primary);
+    background-color: var(--header-cta-fill, var(--color-primary));
     color: var(--color-primary-foreground);
   }
 }

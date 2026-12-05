@@ -23,14 +23,33 @@ import { SelectionBar } from './home/selection-bar'
 import { Sidebar } from './home/sidebar'
 import { pendingCollectionKey, Welcome } from './home/welcome'
 
-export function meta(_: Route.MetaArgs) {
-  return [
+const description =
+  'Save agent skills in collections and copy install commands. Run a local audit to find conflicting skill definitions.'
+
+export function meta({ loaderData }: Route.MetaArgs) {
+  const tags = [
     { title: 'Skill Layer | Agent skill library and local audit' },
+    { name: 'description', content: description },
+  ]
+  if (loaderData?.kind !== 'signed-out') return tags
+  const url = `${loaderData.origin}/`
+  return [
+    ...tags,
+    { tagName: 'link', rel: 'canonical', href: url },
+    { property: 'og:type', content: 'website' },
+    { property: 'og:site_name', content: 'Skill Layer' },
+    { property: 'og:title', content: 'Save the agent skills you find' },
+    { property: 'og:description', content: description },
+    { property: 'og:url', content: url },
+    { property: 'og:image', content: `${url}og.png` },
+    { property: 'og:image:width', content: '1200' },
+    { property: 'og:image:height', content: '630' },
     {
-      name: 'description',
+      property: 'og:image:alt',
       content:
-        'Save agent skills in collections and copy install commands. Run a local audit to find conflicting skill definitions.',
+        'Skill Layer landing page: Save the agent skills you find, with a sign-in button and an example skill library.',
     },
+    { name: 'twitter:card', content: 'summary_large_image' },
   ]
 }
 
@@ -58,6 +77,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     const notice = new URL(request.url).searchParams.get('notice')
     return {
       kind: 'signed-out' as const,
+      origin: scope.origin,
       notice:
         notice && Object.hasOwn(notices, notice)
           ? notices[notice as keyof typeof notices]
