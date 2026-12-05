@@ -37,7 +37,7 @@ export function CollectionNameDialog({
       }}
     >
       <DialogContent
-        title={collection ? 'Rename collection' : 'Create a collection'}
+        title={collection ? 'Rename collection' : 'Create collection'}
         description={
           collection ? undefined : 'Keep skills you use together in one place.'
         }
@@ -59,8 +59,13 @@ export function CollectionNameDialog({
               form={formId}
               variant="primary"
               disabled={pending}
+              focusableWhenDisabled={pending}
             >
-              {collection ? 'Save changes' : 'Create collection'}
+              {pending
+                ? 'Saving…'
+                : collection
+                  ? 'Save changes'
+                  : 'Create collection'}
             </Button>
           </div>
         }
@@ -93,7 +98,7 @@ export function CollectionNameDialog({
           }}
         >
           <Field name="name" invalid={!!error}>
-            <FieldLabel>Name</FieldLabel>
+            <FieldLabel>Collection name</FieldLabel>
             <Input
               ref={inputRef}
               disabled={pending}
