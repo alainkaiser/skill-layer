@@ -14,10 +14,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 import { parseAuditReport } from '../shared/audit.js'
+import { auditSummary } from '../shared/audit-summary.js'
 import { findingPrompt } from '../shared/fix-prompt.js'
 import { nameResolution } from '../shared/harnesses.js'
 import { auditSkills, parseAuditRequest } from './audit.js'
-import { codexDisabledPaths } from './harnesses.js'
+import { formatAuditReport } from './audit-text.js'
 import { linkedPaths } from './skill-metadata.js'
 
 async function fixture(t: TestContext) {
@@ -223,11 +224,11 @@ test('request validation rejects arbitrary root overrides and relative or nonexi
   })
   await assert.rejects(
     auditSkills({ projectPath: join(home, 'absent') }, { home }),
-    /existing project folder/,
+    /No folder at .*absent\./,
   )
   await assert.rejects(
     auditSkills({ projectPath: home }, { home }),
-    /separate from your home/,
+    /That is your home folder/,
   )
   await assert.rejects(auditSkills({}, { home, signal: AbortSignal.abort() }), {
     name: 'AbortError',
@@ -570,15 +571,49 @@ test('Grok Build and the Grok Build CLI read their own documented folders', asyn
   assert.deepEqual(states, {
     'user-agents': 'not-listed expected expected expected',
     'user-claude': 'expected not-listed expected expected',
-    'user-codex': 'not-listed unknown expected not-listed',
+    'user-codex': 'not-listed expected expected not-listed',
     'user-cursor': 'not-listed not-listed expected not-listed',
     'user-grok': 'not-listed not-listed not-listed expected',
     'project-agents': 'not-listed expected expected not-listed',
     'project-claude': 'expected not-listed expected expected',
-    'project-codex': 'not-listed unknown expected not-listed',
+    'project-codex': 'not-listed expected expected not-listed',
     'project-cursor': 'not-listed not-listed expected not-listed',
     'project-grok': 'not-listed not-listed not-listed expected',
   })
+})
+
+test('Codex reads its older .codex folders and skills up to six folders deep', async (t) => {
+  const { home, project, skill, scan } = await fixture(t)
+  await skill(join(home, '.codex/skills'), 'user-codex')
+  await skill(join(project, '.codex/skills'), 'project-codex')
+  await skill(join(home, '.codex/skills'), 'group/grouped', 'Body', 'grouped')
+  await skill(
+    join(project, '.agents/skills'),
+    'a/b/c/d/e/six-deep',
+    'Body',
+    'six-deep',
+  )
+  await skill(
+    join(project, '.agents/skills'),
+    'a/b/c/d/e/f/seven-deep',
+    'Body',
+    'seven-deep',
+  )
+  const report = parseAuditReport(await scan({ projectPath: project }))
+  const codex = (name: string) => {
+    const item = report.entries
+      .find((entry) => entry.name === name)
+      ?.visibility.find((visibility) => visibility.harness === 'codex')
+    return item && [item.state, item.reason]
+  }
+  assert.equal(codex('user-codex')?.[0], 'expected')
+  assert.equal(codex('project-codex')?.[0], 'expected')
+  assert.equal(codex('grouped')?.[0], 'expected')
+  assert.equal(codex('six-deep')?.[0], 'expected')
+  assert.deepEqual(codex('seven-deep'), [
+    'not-listed',
+    'Codex looks only 6 folders deep',
+  ])
 })
 
 test('Grok Build CLI frontmatter rules differ from Claude Code and Grok Build', async (t) => {
@@ -698,23 +733,179 @@ test('explicit Codex and Claude settings mark disabled or manual copies', async 
   )
 })
 
-test('Codex settings in an unsupported form are reported as not interpreted', () => {
+test('Codex applies skill rules in order, by name or by path', async (t) => {
+  const { home, project, skill, scan } = await fixture(t)
+  await mkdir(join(project, '.git'))
+  await skill(join(home, '.agents/skills'), 'named')
+  const projectNamed = await skill(join(project, '.agents/skills'), 'named')
+  const order = await skill(join(project, '.agents/skills'), 'order')
+  await skill(join(project, '.agents/skills'), 'alias-folder', 'Body', 'alias')
+  const healthy = await skill(join(project, '.agents/skills'), 'healthy')
+  const rule = (selector: string, enabled: boolean) =>
+    `[[skills.config]]\n${selector}\nenabled = ${enabled}\n`
+  const path = (directory: string) =>
+    `path = ${JSON.stringify(join(directory, 'SKILL.md'))}`
+  await mkdir(join(home, '.codex'))
+  await writeFile(
+    join(home, '.codex/config.toml'),
+    [
+      rule('name = "named"', false),
+      rule(path(projectNamed), true),
+      rule(path(order), false),
+      rule(path(order), true),
+      rule('name = "alias"', false),
+      rule('name = "NAMED"', false),
+      rule(`name = "healthy"\n${path(healthy)}`, false),
+    ].join('\n'),
+  )
+  const report = parseAuditReport(await scan({ projectPath: project }))
+  const codex = (scope: string, folder: string) => {
+    const entry = report.entries.find(
+      (item) =>
+        item.directoryName === folder &&
+        report.roots.find((root) => root.id === item.rootId)?.scope === scope,
+    )
+    const visibility = entry?.visibility[1]
+    return visibility && `${visibility.state}: ${visibility.reason}`
+  }
   assert.deepEqual(
-    codexDisabledPaths(
-      '[skills]\nconfig = [{ path = "/a/SKILL.md", enabled = false }]\n',
+    [
+      codex('user', 'named'),
+      codex('project', 'named'),
+      codex('project', 'order'),
+      codex('project', 'alias-folder'),
+      codex('project', 'healthy'),
+    ],
+    [
+      'disabled: enabled = false for name “named” in ~/.codex/config.toml',
+      'expected: Repository skills',
+      'expected: Repository skills',
+      'disabled: enabled = false for name “alias” in ~/.codex/config.toml',
+      'expected: Repository skills',
+    ],
+  )
+  assert.deepEqual(report.settings[0], {
+    harness: 'codex',
+    path: join(await realpath(home), '.codex/config.toml'),
+    status: 'read',
+    message:
+      '6 skill rules; Codex ignores 1 entry that doesn’t set exactly one of name or path',
+  })
+})
+
+test('Codex skips skill files its parser rejects and keeps the ones it repairs', async (t) => {
+  const { home, scan } = await fixture(t)
+  const write = async (folder: string, text: string) => {
+    await mkdir(join(home, '.agents/skills', folder), { recursive: true })
+    await writeFile(join(home, '.agents/skills', folder, 'SKILL.md'), text)
+  }
+  const frontmatter = (fields: string) => `---\n${fields}\n---\nBody\n`
+  await write('plain', 'No frontmatter.\n')
+  await write('bom', `\uFEFF${frontmatter('name: bom\ndescription: x')}`)
+  await write('blank', frontmatter('name: blank\ndescription: "   "'))
+  await write('long', frontmatter(`name: ${'n'.repeat(65)}\ndescription: x`))
+  await write(
+    'twice',
+    frontmatter('name: twice\ndescription: a\ndescription: b'),
+  )
+  await write('typed', frontmatter('name: typed\ndescription: x\nmetadata: x'))
+  await write('unnamed', frontmatter('description: The folder name is used'))
+  await write('colon', frontmatter('name: colon\ndescription: For AWS: ECS'))
+  await write('number', frontmatter('name: number\ndescription: 42'))
+  const report = parseAuditReport(await scan())
+  const states = Object.fromEntries(
+    report.entries.map((entry) => [
+      entry.directoryName,
+      `${entry.visibility[1].state}: ${entry.visibility[1].reason}`,
+    ]),
+  )
+  assert.deepEqual(states, {
+    blank: 'disabled: Codex skips it: no description',
+    bom: 'disabled: Codex skips it: no frontmatter block between --- lines',
+    colon: 'expected: User skills',
+    long: 'disabled: Codex skips it: name is longer than 64 characters',
+    number: 'expected: User skills',
+    plain: 'disabled: Codex skips it: no frontmatter block between --- lines',
+    twice: 'disabled: Codex skips it: frontmatter YAML doesn’t parse',
+    typed: 'disabled: Codex skips it: frontmatter YAML doesn’t parse',
+    unnamed: 'expected: User skills',
+  })
+  assert.ok(
+    report.entries.every((entry) => entry.visibility[2].state === 'expected'),
+  )
+  assert.match(
+    formatAuditReport(report, { home: await realpath(home) }),
+    / {2}Codex +3 skills · 3 expected, 6 disabled locations\n/,
+  )
+})
+
+test('a Codex config the client cannot load is reported and the scan continues', async (t) => {
+  const { home, skill, scan } = await fixture(t)
+  await skill(join(home, '.agents/skills'), 'kept')
+  await mkdir(join(home, '.codex'))
+  const codexSettings = async (config: string) => {
+    await writeFile(join(home, '.codex/config.toml'), config)
+    const report = parseAuditReport(await scan())
+    const { status, message } = report.settings[0]
+    return [status, message, report.entries[0]?.visibility[1].state]
+  }
+  assert.deepEqual(
+    await codexSettings(
+      '[[skills.config]]\npath = "\\U00110000"\nenabled = false\n',
     ),
-    { paths: [], unsupported: true },
+    [
+      'unreadable',
+      'Codex can’t load this file: a [[skills.config]] value has an invalid escape sequence.',
+      'disabled',
+    ],
   )
+  assert.deepEqual(await codexSettings('[[skills.config]]\nname = "kept"\n'), [
+    'unreadable',
+    'Codex can’t load this file: a [[skills.config]] entry needs enabled = true or false.',
+    'disabled',
+  ])
   assert.deepEqual(
-    codexDisabledPaths(
-      '[[skills.config]]\npath = \'/a/SKILL.md\'\nenabled = false\n[[skills.config]]\npath = "relative/SKILL.md"\nenabled = false\n',
+    await codexSettings(
+      '[skills]\nconfig = [{ name = "kept", enabled = false }]\n',
     ),
-    { paths: ['/a/SKILL.md'], unsupported: true },
+    [
+      'partial',
+      'Some skill settings use a form this audit doesn’t interpret.',
+      'expected',
+    ],
   )
   assert.deepEqual(
-    codexDisabledPaths('[skills]\nmax_context_tokens = 4000\n'),
-    { paths: [], unsupported: false },
+    await codexSettings('[skills]\nmax_context_tokens = 4000\n'),
+    ['read', '0 skill rules', 'expected'],
   )
+})
+
+test('a project folder the scan cannot open makes the report incomplete', async (t) => {
+  const { home, project, skill, scan } = await fixture(t)
+  const locked = join(project, 'locked')
+  await skill(join(locked, '.agents/skills'), 'unread')
+  await fs.chmod(locked, 0o000)
+  try {
+    try {
+      await (await fs.opendir(locked)).close()
+      t.skip('this user can read folders without permission')
+      return
+    } catch {}
+    const report = parseAuditReport(await scan({ projectPath: project }))
+    assert.equal(report.entries.length, 0)
+    assert.deepEqual(report.nestedSearch, {
+      status: 'partial',
+      message:
+        'Couldn’t open 1 project folder, starting with locked. Skill folders inside it may be missing from this report.',
+    })
+    assert.equal(auditSummary(report).headline, 'Scan incomplete')
+    assert.match(
+      formatAuditReport(report, { home: await realpath(home) }),
+      /Couldn’t open 1 project folder, starting with locked\./,
+    )
+  } finally {
+    await fs.chmod(locked, 0o700)
+  }
 })
 
 test('synced and nested category skills are interpreted without cleanup claims', async (t) => {

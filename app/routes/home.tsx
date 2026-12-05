@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { data } from 'react-router'
 import { toast } from 'sonner'
+import { Button, buttonClassName } from '~/components/ui/button'
+import { ConfirmDialog } from '~/components/ui/confirm-dialog'
 import type { Collection, LibraryDocument, Skill, View } from '~/data/library'
 import { verifyAccount } from '~/lib/api'
-import { UNCONFIRMED_SAVE_MESSAGE, useLibrary } from '~/lib/use-library'
+import { cn } from '~/lib/cn'
+import { useLibrary } from '~/lib/use-library'
 import { authContext } from '~/services/auth.server'
 import { readLibrary } from '~/services/library.server'
 import {
@@ -23,13 +26,33 @@ import { SelectionBar } from './home/selection-bar'
 import { Sidebar } from './home/sidebar'
 import { pendingCollectionKey, Welcome } from './home/welcome'
 
-export function meta(_: Route.MetaArgs) {
+const description =
+  'Save agent skills in collections and copy install commands. Run a local audit to find conflicting skill definitions.'
+
+export function meta({ loaderData }: Route.MetaArgs) {
+  const tags = [
+    { title: 'Skill Layer | Agent skill library and local audit' },
+    { name: 'description', content: description },
+  ]
+  if (loaderData?.kind !== 'signed-out') return tags
+  const url = `${loaderData.origin}/`
   return [
-    { title: 'Skill Layer — your skill library' },
+    ...tags,
+    { tagName: 'link', rel: 'canonical', href: url },
+    { property: 'og:type', content: 'website' },
+    { property: 'og:site_name', content: 'Skill Layer' },
+    { property: 'og:title', content: 'Save the agent skills you find' },
+    { property: 'og:description', content: description },
+    { property: 'og:url', content: url },
+    { property: 'og:image', content: `${url}og.png` },
+    { property: 'og:image:width', content: '1200' },
+    { property: 'og:image:height', content: '630' },
     {
-      name: 'description',
-      content: 'A personal library of skill references and collections.',
+      property: 'og:image:alt',
+      content:
+        'Skill Layer landing page: Save the agent skills you find, with a sign-in button and an example skill library.',
     },
+    { name: 'twitter:card', content: 'summary_large_image' },
   ]
 }
 
@@ -57,6 +80,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     const notice = new URL(request.url).searchParams.get('notice')
     return {
       kind: 'signed-out' as const,
+      origin: scope.origin,
       notice:
         notice && Object.hasOwn(notices, notice)
           ? notices[notice as keyof typeof notices]
@@ -110,6 +134,7 @@ type ActiveDialog =
       skills: Skill[]
       trigger: HTMLButtonElement
     }
+  | { kind: 'remove-selection'; skills: Skill[]; trigger: HTMLButtonElement }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
   switch (loaderData.kind) {
@@ -153,25 +178,24 @@ function Recovery({
 }) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-3 p-6">
-      <h1 className="font-semibold text-xl">{title}</h1>
+      <h1 className="text-balance font-[520] text-[1.75rem] leading-tight tracking-[-0.02em]">
+        {title}
+      </h1>
       <p className="text-muted-foreground">{message}</p>
       {account ? (
         <p className="text-muted-foreground">
           Signed in as {account.name}. Your saved data has not been reset.
         </p>
       ) : null}
-      <div className="flex flex-wrap items-center gap-4">
-        <a
-          href="/"
-          className="font-medium text-primary underline underline-offset-2"
-        >
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <a href="/" className={buttonClassName({ variant: 'primary' })}>
           Try again
         </a>
         <form method="post" action="/auth/logout">
           {account && <input type="hidden" name="account" value={account.id} />}
-          <button type="submit" className="underline underline-offset-2">
+          <Button type="submit" variant="ghost">
             {account ? 'Sign out' : 'Sign out on this device'}
-          </button>
+          </Button>
         </form>
       </div>
     </main>
@@ -200,10 +224,21 @@ function AccountGuard({
   }, [account.id])
   if (lost)
     return (
-      <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-4 p-6">
-        <h1 className="font-semibold text-xl">Your session changed</h1>
-        <p>Reload to open the current account.</p>
-        <a className="underline" href="/">
+      <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center gap-3 p-6">
+        <h1 className="text-balance font-[520] text-[1.75rem] leading-tight tracking-[-0.02em]">
+          Your session changed
+        </h1>
+        <p className="text-muted-foreground">
+          Another account signed in or out in this browser. Reload to open the
+          current account.
+        </p>
+        <a
+          href="/"
+          className={cn(
+            buttonClassName({ variant: 'primary' }),
+            'mt-3 self-start',
+          )}
+        >
           Reload
         </a>
       </main>
@@ -342,8 +377,8 @@ function LibraryEditor({
         ),
       }),
       skillIds.length
-        ? `Created ${name} and added ${skillIds.length} ${skillIds.length === 1 ? 'skill' : 'skills'}`
-        : `Created ${name}`,
+        ? `Created ${name} and added ${skillIds.length} ${skillIds.length === 1 ? 'skill' : 'skills'}.`
+        : `Created ${name}.`,
     )
     return saved ? collection : null
   }
@@ -360,7 +395,9 @@ function LibraryEditor({
       ...new Set([...current, ...visible.map((skill) => skill.id)]),
     ])
     toast.success(
-      `Added ${added} ${added === 1 ? 'skill' : 'skills'}${visible.length > added ? ` · ${visible.length - added} already selected` : ''}`,
+      added
+        ? `Selected ${added}${selected.length ? ' more' : ''} ${added === 1 ? 'skill' : 'skills'}.`
+        : 'All shown skills are already selected.',
     )
   }
   async function removeMembership(skill: Skill, collectionId: string) {
@@ -405,7 +442,7 @@ function LibraryEditor({
                     : item,
                 ),
               }
-            }, `Restored to ${collection.name}`)
+            }, `Restored to ${collection.name}.`)
           },
         },
       },
@@ -418,9 +455,9 @@ function LibraryEditor({
           role="alert"
           className="border-border border-b bg-muted px-4 py-2 text-sm"
         >
-          {UNCONFIRMED_SAVE_MESSAGE}{' '}
+          Your change was saved, but your session could not be confirmed.{' '}
           <a href="/" className="font-medium underline underline-offset-2">
-            Reload
+            Reload to continue
           </a>
         </p>
       )}
@@ -430,7 +467,7 @@ function LibraryEditor({
           onRestore={async (document) => {
             const saved = await save(
               (current) => ({ ...document, revision: current.revision }),
-              'Library restored',
+              'Library restored.',
             )
             if (!saved) return false
             setSelected([])
@@ -458,7 +495,7 @@ function LibraryEditor({
                   item.id === id ? { ...item, name } : item,
                 ),
               }),
-              `Renamed collection to ${name}`,
+              `Renamed collection to ${name}.`,
             )
           }
           onDeleteCollection={async (id) => {
@@ -475,7 +512,7 @@ function LibraryEditor({
                   ),
                 })),
               }),
-              'Collection deleted. Your skills are still in the library.',
+              'Collection deleted. Its skills are still in your library.',
             )
             if (saved && view.kind === 'collection' && view.id === id)
               changeView({ kind: 'all' })
@@ -545,6 +582,13 @@ function LibraryEditor({
                   trigger,
                 })
               }
+              onRemove={(trigger) =>
+                setDialog({
+                  kind: 'remove-selection',
+                  skills: selectedSkills,
+                  trigger,
+                })
+              }
             />
           )}
         </main>
@@ -557,7 +601,11 @@ function LibraryEditor({
             dialog.trigger?.isConnected ? dialog.trigger : searchRef.current
           }
           onClose={() => setDialog(null)}
-          onImport={addSharedCollection}
+          onImport={async (shared) => {
+            const collection = await addSharedCollection(shared)
+            toast.success(`Imported ${collection.name} into your library.`)
+            return collection
+          }}
           onOpen={(collection) => {
             setDialog(null)
             changeView({ kind: 'collection', id: collection.id })
@@ -579,7 +627,7 @@ function LibraryEditor({
                 ...current,
                 skills: [...additions, ...current.skills],
               }),
-              `${additions.length} ${additions.length === 1 ? 'skill' : 'skills'} saved to your library`,
+              `${additions.length} ${additions.length === 1 ? 'skill' : 'skills'} saved to your library.`,
             )
             if (saved) {
               setDialog(null)
@@ -635,7 +683,7 @@ function LibraryEditor({
                     : skill,
                 ),
               }),
-              'Collections updated',
+              'Collections updated.',
             )
             if (saved) {
               setDialog(null)
@@ -677,9 +725,44 @@ function LibraryEditor({
                     : skill,
                 ),
               }),
-              `Collections updated for ${dialog.skills.length} selected ${dialog.skills.length === 1 ? 'skill' : 'skills'}`,
+              `Collections updated for ${dialog.skills.length} selected ${dialog.skills.length === 1 ? 'skill' : 'skills'}.`,
             )
             if (saved) setDialog(null)
+            return saved
+          }}
+        />
+      )}
+      {dialog?.kind === 'remove-selection' && (
+        <ConfirmDialog
+          title={
+            dialog.skills.length === 1
+              ? `Remove “${dialog.skills[0].title}”?`
+              : `Remove ${dialog.skills.length} skills?`
+          }
+          description={`${outside ? `Includes ${outside} selected ${outside === 1 ? 'skill' : 'skills'} outside this view. ` : ''}Removes ${dialog.skills.length === 1 ? 'this reference' : 'these references'} from your library, all collections, and your current selection. Installed skills are unaffected.`}
+          confirmLabel="Remove from library"
+          pendingLabel="Removing…"
+          triggerRef={{ current: dialog.trigger }}
+          removedFocusRef={searchRef}
+          onClose={() => setDialog(null)}
+          onConfirm={async () => {
+            const ids = dialog.skills.map((skill) => skill.id)
+            const saved = await save(
+              (current) => ({
+                ...current,
+                skills: current.skills.filter(
+                  (skill) => !ids.includes(skill.id),
+                ),
+              }),
+              ids.length === 1
+                ? 'Skill removed from your library.'
+                : `${ids.length} skills removed from your library.`,
+            )
+            if (saved) {
+              selectSkills(ids, false)
+              setDialog(null)
+              requestAnimationFrame(() => searchRef.current?.focus())
+            }
             return saved
           }}
         />

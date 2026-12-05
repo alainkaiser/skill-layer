@@ -102,7 +102,7 @@ function agreementPatterns(result: CompareResult) {
 function chipState(state: CompareFile['states'][number]) {
   if (!state) return 'absent'
   if (state.type === 'file')
-    return `v${state.variant} · ${formatBytes(state.bytes ?? 0)}${state.lines === null ? '' : ` · ${state.lines} ${state.lines === 1 ? 'line' : 'lines'}`}`
+    return `variant ${state.variant} · ${formatBytes(state.bytes ?? 0)}${state.lines === null ? '' : ` · ${state.lines} ${state.lines === 1 ? 'line' : 'lines'}`}`
   return describeState(state)
 }
 
@@ -212,18 +212,23 @@ function ComparePanel({
             : `Show all ${result.differences.length} files`}
         </Button>
       )}
-      <p className="text-muted-foreground text-sm sm:text-xs">
-        {result.identicalFiles} identical{' '}
-        {result.identicalFiles === 1 ? 'file' : 'files'} not listed. Versions
-        are numbered per file in copy order and don’t say which is newer.{' '}
-        {result.notes.join(' ')}
-      </p>
+      {(result.identicalFiles > 0 ||
+        result.differences.length > 0 ||
+        result.notes.length > 0) && (
+        <p className="text-muted-foreground text-sm sm:text-xs">
+          {[
+            result.identicalFiles > 0 &&
+              `${result.identicalFiles} identical ${result.identicalFiles === 1 ? 'file' : 'files'} not listed.`,
+            result.differences.length > 0 &&
+              'Variants are numbered per file in copy order and don’t say which is newer.',
+            ...result.notes,
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        </p>
+      )}
     </section>
   )
-}
-
-const kindLabels: Partial<Record<AuditFinding['kind'], string>> = {
-  'claude-precedence': 'Claude Code order',
 }
 
 const undocumentedChoice = new Set<Harness>(['grok-build', 'grok-build-cli'])
@@ -322,14 +327,7 @@ export function Finding({
       open={defaultOpen}
       className="border-border border-b last:border-b-0"
       summary={
-        <span className="flex flex-wrap items-baseline gap-x-2">
-          <span className="wrap-anywhere font-medium">{finding.name}</span>
-          {kindLabels[finding.kind] && (
-            <span className="text-muted-foreground text-xs">
-              {kindLabels[finding.kind]}
-            </span>
-          )}
-        </span>
+        <span className="wrap-anywhere font-medium">{finding.name}</span>
       }
       meta={`${locations.length} copies${finding.kind === 'conflict' && versions < locations.length ? ` · ${versions} variants` : ''}`}
     >
@@ -398,6 +396,7 @@ export function Finding({
                 variant="ghost"
                 onClick={compare}
                 disabled={comparing}
+                focusableWhenDisabled
               >
                 Compare again
               </Button>

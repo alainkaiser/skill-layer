@@ -10,7 +10,7 @@ import {
 import { rootRules } from '../shared/harnesses.js'
 import { hasCode } from './errors.js'
 import { inspectFile, readInspected } from './files.js'
-import type { SkillFlags } from './skill-metadata.js'
+import type { CodexReading, SkillFlags } from './skill-metadata.js'
 
 const MAX_SETTINGS_BYTES = 1_048_576
 
@@ -37,48 +37,72 @@ async function readSettingsFile(path: string, signal?: AbortSignal) {
   }
 }
 
+class CodexConfigError extends Error {}
+
 function tomlString(value: string): string | null {
   const literal = /^'([^'\n]*)'\s*(?:#.*)?$/.exec(value)
   if (literal) return literal[1]
   const basic = /^"((?:[^"\\\n]|\\.)*)"\s*(?:#.*)?$/.exec(value)
   if (!basic) return null
-  let invalid = false
-  const text = basic[1].replace(
+  return basic[1].replace(
     /\\(?:u([\da-fA-F]{4})|U([\da-fA-F]{8})|(.))/g,
     (_match, short: string, long: string, other: string) => {
-      if (short || long)
-        return String.fromCodePoint(Number.parseInt(short ?? long, 16))
-      const escaped = {
-        b: '\b',
-        t: '\t',
-        n: '\n',
-        f: '\f',
-        r: '\r',
-        '"': '"',
-        '\\': '\\',
-      }[other]
-      if (escaped === undefined) invalid = true
-      return escaped ?? ''
+      const code = Number.parseInt(short ?? long, 16)
+      const escaped =
+        short || long
+          ? code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)
+            ? String.fromCodePoint(code)
+            : undefined
+          : {
+              b: '\b',
+              t: '\t',
+              n: '\n',
+              f: '\f',
+              r: '\r',
+              '"': '"',
+              '\\': '\\',
+            }[other]
+      if (escaped === undefined)
+        throw new CodexConfigError(
+          'a [[skills.config]] value has an invalid escape sequence.',
+        )
+      return escaped
     },
   )
-  return invalid ? null : text
+}
+
+type CodexRule = {
+  selector: 'name' | 'path'
+  value: string
+  enabled: boolean
 }
 
 /** Reads the documented [[skills.config]] form only; anything else is reported as not interpreted. */
-export function codexDisabledPaths(source: string): {
-  paths: string[]
+function codexSkillRules(source: string): {
+  rules: CodexRule[]
+  ignored: number
   unsupported: boolean
 } {
-  const paths: string[] = []
+  const rules: CodexRule[] = []
+  let ignored = 0
   let unsupported = false
   let table = ''
-  let entry: { path?: string; enabled?: boolean } | null = null
+  let entry: { path?: string; name?: string; enabled?: boolean } | null = null
   const finish = () => {
-    if (entry?.enabled === false) {
-      if (entry.path && isAbsolute(entry.path)) paths.push(entry.path)
-      else unsupported = true
-    }
+    if (!entry) return
+    const { path, name, enabled } = entry
     entry = null
+    if (enabled === undefined)
+      throw new CodexConfigError(
+        'a [[skills.config]] entry needs enabled = true or false.',
+      )
+    if (path !== undefined && name === undefined) {
+      if (isAbsolute(path))
+        rules.push({ selector: 'path', value: path, enabled })
+      else unsupported = true
+    } else if (name?.trim() && path === undefined)
+      rules.push({ selector: 'name', value: name.trim(), enabled })
+    else ignored++
   }
   for (const raw of source.split(/\r?\n/)) {
     const line = raw.trim()
@@ -108,18 +132,29 @@ export function codexDisabledPaths(source: string): {
       unsupported = true
       continue
     }
-    if (match[1] === 'path') {
-      const path = tomlString(match[2])
-      if (path === null) unsupported = true
-      else entry.path = path
-    } else if (match[1] === 'enabled') {
-      const flag = /^(true|false)\s*(?:#.*)?$/.exec(match[2])?.[1]
-      if (!flag) unsupported = true
-      else entry.enabled = flag === 'true'
+    const [, key, value] = match
+    if (key === 'path' || key === 'name') {
+      const text = tomlString(value)
+      if (text === null) unsupported = true
+      else entry[key] = text
+    } else if (key === 'enabled') {
+      const flag = /^(true|false)\s*(?:#.*)?$/.exec(value)?.[1]
+      if (!flag)
+        throw new CodexConfigError(
+          'a [[skills.config]] entry needs enabled = true or false.',
+        )
+      entry.enabled = flag === 'true'
     }
   }
   finish()
-  return { paths, unsupported }
+  return { rules, ignored, unsupported }
+}
+
+function codexSettingsSummary(rules: CodexRule[], ignored: number) {
+  const count = `${rules.length} skill ${rules.length === 1 ? 'rule' : 'rules'}`
+  return ignored
+    ? `${count}; Codex ignores ${ignored} ${ignored === 1 ? 'entry that doesn’t' : 'entries that don’t'} set exactly one of name or path`
+    : count
 }
 
 type ClaudeSettings = {
@@ -190,8 +225,32 @@ function claudeSummary(settings: ClaudeSettings) {
 
 export type HarnessSettings = {
   sources: SettingsSource[]
-  codexDisabled: Set<string>
+  codex: { loads: true; rules: CodexRule[] } | { loads: false }
   claude: ClaudeSettings[]
+}
+
+async function readCodexRules(text: string) {
+  try {
+    const parsed = codexSkillRules(text)
+    return {
+      ...parsed,
+      // Codex canonicalizes configured paths and compares them with each skill's real path.
+      rules: await Promise.all(
+        parsed.rules.map(async (rule) =>
+          rule.selector === 'path'
+            ? {
+                ...rule,
+                value: await realpath(rule.value).catch(() => rule.value),
+              }
+            : rule,
+        ),
+      ),
+      error: null,
+    }
+  } catch (error) {
+    if (!(error instanceof CodexConfigError)) throw error
+    return { rules: [], ignored: 0, unsupported: false, error: error.message }
+  }
 }
 
 export async function readHarnessSettings(
@@ -202,21 +261,25 @@ export async function readHarnessSettings(
   const sources: SettingsSource[] = []
   const codexPath = join(home, '.codex', 'config.toml')
   const codex = await readSettingsFile(codexPath, signal)
-  const codexDisabled = new Set<string>()
+  let codexSettings: HarnessSettings['codex'] = { loads: true, rules: [] }
   if (codex.status === 'read') {
-    const parsed = codexDisabledPaths(codex.text)
-    for (const path of parsed.paths) {
-      codexDisabled.add(path)
-      // Codex follows links; also match the configured path's current target.
-      codexDisabled.add(await realpath(path).catch(() => path))
-    }
+    const parsed = await readCodexRules(codex.text)
+    codexSettings = parsed.error
+      ? { loads: false }
+      : { loads: true, rules: parsed.rules }
     sources.push({
       harness: 'codex',
       path: codexPath,
-      status: parsed.unsupported ? 'partial' : 'read',
-      message: parsed.unsupported
-        ? 'Some skill settings use a form this audit doesn’t interpret.'
-        : `${parsed.paths.length} disabled skill ${parsed.paths.length === 1 ? 'path' : 'paths'}`,
+      status: parsed.error
+        ? 'unreadable'
+        : parsed.unsupported
+          ? 'partial'
+          : 'read',
+      message: parsed.error
+        ? `Codex can’t load this file: ${parsed.error}`
+        : parsed.unsupported
+          ? 'Some skill settings use a form this audit doesn’t interpret.'
+          : codexSettingsSummary(parsed.rules, parsed.ignored),
     })
   } else
     sources.push({
@@ -262,7 +325,7 @@ export async function readHarnessSettings(
               : claudeSummary(parsed.settings),
     })
   }
-  return { sources, codexDisabled, claude }
+  return { sources, codex: codexSettings, claude }
 }
 
 export type SkillContext = {
@@ -275,6 +338,7 @@ export type SkillContext = {
   target: string
   synced: boolean
   flags: SkillFlags
+  codex: CodexReading
   codexManualOnly: boolean
 }
 
@@ -291,6 +355,7 @@ type Interpreter = (
 ) => Reading
 
 const nestedLayout = 'Nested folder layout isn’t documented'
+const codexScanDepth = 6
 const manualOnly = 'Manual only (disable-model-invocation)'
 
 const interpreters: Record<Harness, Interpreter> = {
@@ -343,16 +408,36 @@ const interpreters: Record<Harness, Interpreter> = {
     return { state, reason, note: notes.join('; ') }
   },
   codex: ({ state, reason }, skill, settings) => {
-    if (skill.depth > 1 && state !== 'unknown') {
-      state = 'unknown'
-      reason = nestedLayout
-    }
-    if (
-      settings.codexDisabled.has(skill.path) ||
-      settings.codexDisabled.has(skill.target)
-    ) {
+    const { codex } = skill
+    if (!settings.codex.loads)
+      return {
+        state: 'disabled',
+        reason: 'Codex can’t load ~/.codex/config.toml, so it lists no skills',
+        note: '',
+      }
+    if (codex.status === 'skipped')
+      return {
+        state: 'disabled',
+        reason: `Codex skips it: ${codex.reason}`,
+        note: '',
+      }
+    if (skill.depth > codexScanDepth)
+      return {
+        state: 'not-listed',
+        reason: `Codex looks only ${codexScanDepth} folders deep`,
+        note: '',
+      }
+    const rule = settings.codex.rules.findLast((rule) =>
+      rule.selector === 'path'
+        ? rule.value === skill.target
+        : rule.value === codex.name,
+    )
+    if (rule?.enabled === false) {
       state = 'disabled'
-      reason = 'enabled = false in ~/.codex/config.toml'
+      reason =
+        rule.selector === 'path'
+          ? 'enabled = false in ~/.codex/config.toml'
+          : `enabled = false for name “${rule.value}” in ~/.codex/config.toml`
     }
     return {
       state,

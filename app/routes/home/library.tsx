@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   BookmarkPlus,
   FolderPlus,
+  Inbox,
   Plus,
   Search,
   X,
@@ -166,9 +167,7 @@ export function Library({
           </span>
           {visible.length > 0 && (
             <Button variant="ghost" size="small" onClick={onAddVisible}>
-              {collection && !query.trim()
-                ? 'Add all skills to selection'
-                : 'Select all shown'}
+              Select all shown
             </Button>
           )}
         </div>
@@ -219,7 +218,7 @@ export function Library({
                           href={sourceUrl(skill.source) ?? undefined}
                           target="_blank"
                           rel="noreferrer"
-                          className="focus-ring wrap-anywhere rounded-sm font-mono text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                          className="focus-ring wrap-anywhere rounded-sm font-mono text-muted-foreground underline-offset-2 hover:text-accent-foreground hover:underline"
                           title="Open on GitHub"
                         >
                           <Path value={skill.source} />
@@ -261,6 +260,8 @@ export function Library({
               <BookmarkPlus className="size-6" aria-hidden="true" />
             ) : query ? (
               <Search className="size-6" aria-hidden="true" />
+            ) : view.kind === 'unsorted' ? (
+              <Inbox className="size-6" aria-hidden="true" />
             ) : (
               <FolderPlus className="size-6" aria-hidden="true" />
             )}
@@ -270,14 +271,18 @@ export function Library({
               ? 'Start your skill library'
               : query
                 ? 'No matching skills'
-                : 'Room for something useful'}
+                : view.kind === 'unsorted'
+                  ? 'Nothing unsorted'
+                  : 'Room for something useful'}
           </h2>
           <p className="field-copy mt-2 max-w-80 text-muted-foreground">
             {firstRun
               ? 'Save a skill link or install command. Organize it into collections when you’re ready.'
               : query
                 ? 'Try another name or source, or clear your search.'
-                : 'Save a skill here, or organize one from your library.'}
+                : view.kind === 'unsorted'
+                  ? 'Every saved skill is in a collection.'
+                  : 'Save a skill here, or organize one from your library.'}
           </p>
           <Button
             className="mt-5"
@@ -286,6 +291,8 @@ export function Library({
           >
             {firstRun ? (
               <Plus aria-hidden="true" />
+            ) : query ? (
+              <X aria-hidden="true" />
             ) : (
               <ArrowLeft aria-hidden="true" />
             )}

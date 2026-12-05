@@ -99,8 +99,9 @@ test('identical definitions with different support files keep definition and pac
   assert.equal(support[0]?.digest.length, 12)
   assert.ok(!JSON.stringify(result).includes('console.log'))
   const prompt = findingPrompt(report, finding, result)
-  assert.match(prompt, /"scripts\/support\.js": A version 1/)
-  assert.match(prompt, /That shows definition equality only/)
+  assert.match(prompt, /"scripts\/support\.js": A variant 1/)
+  assert.doesNotMatch(prompt, /definition equality only/)
+  assert.match(prompt, /The complete folders were compared above/)
   assert.ok(!prompt.includes('Same body'))
 })
 

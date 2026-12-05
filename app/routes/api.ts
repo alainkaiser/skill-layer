@@ -81,8 +81,11 @@ async function errorResponse(error: unknown) {
       { error: (await error.text()) || error.statusText || 'Request failed.' },
       { status: error.status },
     )
-  if (error instanceof ResolveError)
+  if (error instanceof ResolveError) {
+    if (error.status >= 500) console.error(error)
     return Response.json({ error: error.message }, { status: error.status })
+  }
+  console.error(error)
   return Response.json(
     { error: 'The server could not complete this request.' },
     { status: 500 },
