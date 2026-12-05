@@ -94,6 +94,7 @@ try {
       '--prefix',
       install,
       '--ignore-scripts',
+      '--engine-strict',
       '--no-audit',
       '--no-fund',
       archive,

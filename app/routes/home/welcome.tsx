@@ -203,12 +203,12 @@ const frontendSkills: StageSkill[] = [
   { name: 'canvas-design', source: 'anthropics/skills/skills/canvas-design' },
 ]
 const pastedSkill: StageSkill = {
-  name: 'impeccable',
-  source: 'pbakaus/impeccable',
+  name: 'ui-sdk',
+  source: 'vercel-labs/ui/packages/core/skills/ui-sdk',
 }
-const pastedLink = 'github.com/pbakaus/impeccable'
+const pastedLink = 'https://skills.sh/vercel-labs/ui/ui-sdk'
 const stageCommands = [...frontendSkills, pastedSkill].map(
-  (skill) => `npx skills add ${skill.source} \\\n  --skill ${skill.name}`,
+  (skill) => `npx skills add ${skill.source} --skill ${skill.name}`,
 )
 
 type StageFrame = {
@@ -409,7 +409,8 @@ function LibraryStage() {
                 </span>
               ) : (
                 <span className="truncate font-sans text-[13px] text-muted-foreground">
-                  Paste a GitHub link, skills.sh link or npx skills add command
+                  Paste a skills.sh link, GitHub link, or npx skills add
+                  command…
                 </span>
               )}
               {saving && (
@@ -471,7 +472,7 @@ function LibraryStage() {
                 ) : (
                   <ClipboardCopy aria-hidden="true" />
                 )}
-                {copied ? 'Copied' : 'Copy'}
+                {copied ? 'Copied' : 'Copy commands'}
               </Button>
             </div>
             {showCommands ? (
@@ -492,14 +493,14 @@ function LibraryStage() {
           </div>
         </div>
       </div>
-      <figcaption className="mt-5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-[13px]">
+      <figcaption className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-[13px]">
         <span>
-          Paste a link. Keep the skill.{' '}
+          Save a skill from a link.{' '}
           <span className="text-muted-foreground">
-            Copy the command when a project needs it.
+            Select skills to copy their install commands.
           </span>
         </span>
-        <span className="flex items-baseline gap-3 text-muted-foreground">
+        <span className="flex items-center gap-3 text-muted-foreground">
           {animated && (
             <button
               type="button"
@@ -555,9 +556,9 @@ const sections = [
 ]
 
 const pasteFormats = [
-  'github.com/anthropics/skills',
-  'skills.sh/anthropics/skills/pdf',
-  'npx skills add pbakaus/impeccable',
+  'https://github.com/anthropics/skills/tree/main/skills/frontend-design',
+  pastedLink,
+  'npx skills add vercel-labs/skills --skill find-skills',
 ]
 
 function HowCell({
@@ -636,15 +637,15 @@ export function Welcome({ notice }: { notice: string | null }) {
         <section className="site-container mx-auto pt-10 sm:pt-24 lg:pt-28">
           <div className="grid gap-x-16 gap-y-4 sm:gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
             <h1 className="max-w-[14ch] text-balance font-[520] text-[2.75rem] leading-[1.02] tracking-[-0.03em] sm:text-[4rem] lg:text-[4.5rem]">
-              A place for the skills you keep losing.
+              Save the agent skills you find
             </h1>
             <p className="max-w-[46ch] text-[17px] text-muted-foreground leading-[1.6] lg:pt-3">
               <span className="text-foreground">
                 I kept finding great skills on GitHub and losing them a week
                 later.
               </span>{' '}
-              So I built a library for them: paste the link, group it with the
-              rest, and copy the install command when a project needs it.
+              So I built a place to keep them. Save links in collections and
+              copy install commands for your project.
             </p>
           </div>
           {shared && (
@@ -659,7 +660,7 @@ export function Welcome({ notice }: { notice: string | null }) {
             >
               {'error' in shared
                 ? shared.error
-                : `Someone shared “${shared.name}” with you, ${shared.count} ${shared.count === 1 ? 'skill' : 'skills'}. Sign in to preview it; nothing is added until you confirm.`}
+                : `Someone shared “${shared.name}” with you. Sign in to preview its ${shared.count} ${shared.count === 1 ? 'skill' : 'skills'} and choose whether to add the collection.`}
             </p>
           )}
           {notice && (
@@ -680,13 +681,12 @@ export function Welcome({ notice }: { notice: string | null }) {
               className="touch-target focus-ring inline-flex h-10 items-center rounded-full border border-foreground/15 px-4 font-medium text-[15px] transition-colors duration-150 hover:bg-muted sm:h-11 sm:px-5"
             >
               <span className="sm:hidden">Local audit</span>
-              <span className="max-sm:hidden">Run the local audit</span>
+              <span className="max-sm:hidden">How to run the audit</span>
             </a>
           </div>
           <p className="mt-4 text-[13px] text-muted-foreground">
-            For Claude Code, Codex and Grok Build users. Saving a skill never
-            installs it, and sign-in doesn't ask for access to your
-            repositories.
+            Skill Layer saves references. Run the commands in your project to
+            install skills. GitHub sign-in doesn't request repository access.
           </p>
           <div className="mt-10 sm:mt-20">
             <LibraryStage />
@@ -696,17 +696,17 @@ export function Welcome({ notice }: { notice: string | null }) {
         <Section id="library">
           <div className="mt-8 grid gap-x-16 gap-y-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
             <h2 className="max-w-[20ch] text-balance font-[520] text-[2rem] leading-[1.1] tracking-[-0.02em] sm:text-[2.5rem]">
-              Skills turn up everywhere. Now they land in one place.
+              Keep related skills in a collection
             </h2>
             <p className="max-w-[46ch] text-[17px] text-muted-foreground leading-[1.6] lg:pt-2">
-              A repo someone starred, a skills.sh page, a command in a thread. I
-              wanted one place where all of them end up, sorted the way I
-              actually work.
+              Group skills by project or by the work you do, like frontend
+              development or code reviews. A skill can be in more than one
+              collection.
             </p>
           </div>
           <div className="mt-12 grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-[1.25rem] bg-background ring-1 ring-border lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <HowCell
-              title="Paste what you found"
+              title="Save skills from a link or command"
               visual={
                 <ul className="space-y-2 font-mono text-[12px]">
                   {pasteFormats.map((format) => (
@@ -720,11 +720,11 @@ export function Welcome({ notice }: { notice: string | null }) {
                 </ul>
               }
             >
-              A GitHub repo, a skills.sh link or an npx skills add command.
-              Skill Layer finds the skills inside and saves them as references.
+              Paste a public GitHub link, a skills.sh link, or an{' '}
+              <code>npx skills add</code> command. Choose which skills to save.
             </HowCell>
             <HowCell
-              title="Share a collection as a link"
+              title="Share a collection"
               visual={
                 <div className="rounded-lg border border-border bg-code px-3 py-2.5 font-mono text-[12px]">
                   <p className="truncate">
@@ -741,8 +741,8 @@ export function Welcome({ notice }: { notice: string | null }) {
                 </div>
               }
             >
-              The collection travels inside the link, in the part browsers never
-              send to a server. Whoever opens it sees a preview first.
+              Anyone with the link can sign in, preview the skills, and add a
+              copy to their library.
             </HowCell>
           </div>
         </Section>
@@ -751,23 +751,25 @@ export function Welcome({ notice }: { notice: string | null }) {
           <div className="mt-8 grid items-start gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,34rem)]">
             <div className="max-w-xl">
               <h2 className="max-w-[18ch] text-balance font-[520] text-[2rem] leading-[1.1] tracking-[-0.02em] sm:text-[2.5rem]">
-                Then check what your agents actually read.
+                Check for conflicting skills
               </h2>
               <p className="mt-5 max-w-[50ch] text-[17px] text-muted-foreground leading-[1.6]">
-                Skills pile up in ~/.claude/skills, ~/.agents/skills,
-                .grok/skills and every project. The audit shows which copy
-                Claude Code, Codex, Grok Build and the Grok Build CLI each pick
-                up, and where two copies of one skill disagree.
+                The audit looks for different definitions of the same skill. It
+                uses tool documentation and your settings to show which copies
+                Claude Code, Codex, Grok Build and the Grok Build CLI are
+                expected to find.
               </p>
               <p className="mt-4 max-w-[50ch] text-[17px] text-muted-foreground leading-[1.6]">
-                It only reads. The scan stays on your machine, and it doesn't
-                need an account.
+                The scan is read-only, stays on your computer, and needs no
+                account.
               </p>
               <div className="mt-8">
                 <CopyCommand command="npx skill-layer" />
               </div>
               <p className="mt-3 text-[13px] text-muted-foreground">
-                Opens the report in your browser. Needs Node 22.13+, 24 or 26.
+                Run this in your project folder to open the audit in your
+                browser. Use Node.js 24 or 26. If you're on Node.js 22, use
+                22.22 or later.
               </p>
               <a
                 href={`${repository}#audit-the-skills-on-your-machine`}
@@ -785,10 +787,10 @@ export function Welcome({ notice }: { notice: string | null }) {
           <div className="mt-8 grid items-end gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,1fr)_auto]">
             <div>
               <h2 className="max-w-[18ch] text-balance font-[520] text-[2rem] leading-[1.1] tracking-[-0.02em] sm:text-[2.75rem]">
-                Start with the next skill you find.
+                Save your first skill
               </h2>
               <p className="mt-4 max-w-[44ch] text-[17px] text-muted-foreground leading-[1.6]">
-                Sign in with GitHub and paste its link. Your library stays
+                Sign in with GitHub and paste a skill link. Your library is
                 private to your account.
               </p>
             </div>
@@ -798,7 +800,7 @@ export function Welcome({ notice }: { notice: string | null }) {
                 href="#audit"
                 className="touch-target focus-ring inline-flex h-11 items-center rounded-full border border-foreground/15 px-5 font-medium text-[15px] transition-colors duration-150 hover:bg-muted"
               >
-                Run the local audit
+                How to run the audit
               </a>
             </div>
           </div>
@@ -809,7 +811,6 @@ export function Welcome({ notice }: { notice: string | null }) {
         <div className="site-container mx-auto flex flex-col gap-6 py-10 text-[13px] text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <Wordmark className="text-[15px] text-foreground" />
-            <p>References only. Installing stays with the skills CLI.</p>
           </div>
           <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2">
             <a

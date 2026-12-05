@@ -175,7 +175,7 @@ export function createSkillsResolver(
     reference: string,
     options: { signal?: AbortSignal } = {},
   ): Promise<ResolvedSource> => {
-    const source = parseSourceInput(reference)
+    let source = parseSourceInput(reference)
     const controller = new AbortController()
     const signal = AbortSignal.any([
       controller.signal,
@@ -203,11 +203,35 @@ export function createSkillsResolver(
           'Private repositories are not supported. Use a public GitHub source.',
           400,
         )
-      const commit = await reader.text(
-        `${base}/commits/${encodeURIComponent(source.ref ?? repository.default_branch)}`,
-        128,
-        'application/vnd.github.sha',
-      )
+      const parsed = source
+      const segments = parsed.path ? parsed.path.split('/') : []
+      const longestRef = parsed.refFromTreeUrl
+        ? segments.length - (parsed.target === 'file' ? 1 : 0)
+        : 0
+      let commit: string
+      for (let taken = 0; ; taken++) {
+        source = taken
+          ? {
+              ...parsed,
+              ref: [parsed.ref, ...segments.slice(0, taken)].join('/'),
+              path: segments.slice(taken).join('/'),
+            }
+          : parsed
+        try {
+          commit = await reader.text(
+            `${base}/commits/${encodeURIComponent(source.ref ?? repository.default_branch)}`,
+            128,
+            'application/vnd.github.sha',
+          )
+          break
+        } catch (error) {
+          if (
+            taken >= longestRef ||
+            !(error instanceof ResolveError && error.status === 404)
+          )
+            throw error
+        }
+      }
       if (!/^[a-f0-9]{40,64}$/.test(commit)) {
         throw new ResolveError(
           'GitHub returned malformed commit metadata.',

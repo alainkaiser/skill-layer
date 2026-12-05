@@ -31,7 +31,7 @@ The library is used while setting up or working in a project: find a skill on Gi
 
 - Sign-in: GitHub only (Google disabled). Supabase Auth with server cookie sessions; library stored per account in Supabase Postgres.
 - Inputs accepted: public GitHub repository URLs, skills.sh links, `npx skills add` commands.
-- Audit: Node 22.13+, 24 or 26. Reports what each tool's documentation says it finds, not what a running session loaded. Never edits, moves or installs a skill.
+- Audit: Node 22.22+, 24 or 26. Reports what each tool's documentation says it finds, not what a running session loaded. Never edits, moves or installs a skill.
 - Terminology: "skill", "collection", "library", "install command", "audit", "copy", "fix prompt", "expected / conditional / disabled / unknown" location status.
 - Open: no pricing, no team accounts, no usage numbers.
 

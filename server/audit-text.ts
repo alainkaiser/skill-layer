@@ -116,6 +116,9 @@ export function formatAuditReport(
   if (summary.partial)
     lines.push(
       '',
+      ...(report.nestedSearch.status === 'partial'
+        ? [safe(report.nestedSearch.message)]
+        : []),
       'Some locations could not be fully checked; this report is incomplete.',
     )
   const count = (kind: AuditFinding['kind']) =>

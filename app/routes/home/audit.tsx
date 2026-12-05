@@ -11,6 +11,7 @@ import type {
   AuditIssue,
   AuditReport,
   Harness,
+  Visibility,
 } from '../../../shared/audit'
 import { harnesses } from '../../../shared/audit'
 import {
@@ -225,6 +226,23 @@ function ScanProblems({ report }: { report: AuditReport }) {
   )
 }
 
+const visibilityOrder: Visibility['state'][] = [
+  'expected',
+  'conditional',
+  'unknown',
+  'disabled',
+]
+
+function mostVisible(entries: AuditEntry[], harness: Harness) {
+  const states = new Set(
+    entries.map(
+      (entry) =>
+        entry.visibility.find((item) => item.harness === harness)?.state,
+    ),
+  )
+  return visibilityOrder.find((state) => states.has(state)) ?? 'not-listed'
+}
+
 function AllSkills({ report }: { report: AuditReport }) {
   const [query, setQuery] = useState('')
   const [tool, setTool] = useState<Harness | 'any'>('any')
@@ -323,11 +341,7 @@ function AllSkills({ report }: { report: AuditReport }) {
                       <span key={harness} className="flex w-9 justify-center">
                         <ToolState
                           harness={harness}
-                          state={
-                            entries.some((entry) => visibleTo(entry, harness))
-                              ? 'expected'
-                              : 'not-listed'
-                          }
+                          state={mostVisible(entries, harness)}
                         />
                       </span>
                     ))}
@@ -487,8 +501,10 @@ function Results({ report, stale }: { report: AuditReport; stale: boolean }) {
           role="status"
           className="mt-4 rounded-lg border border-destructive/25 bg-destructive/5 px-4 py-3 text-destructive"
         >
-          Some locations could not be fully checked. This report is incomplete;
-          see the scan problems below.
+          {report.nestedSearch.status === 'partial' &&
+            `${report.nestedSearch.message} `}
+          Some locations could not be fully checked. This report is incomplete
+          {summary.problems ? '; see the scan problems below.' : '.'}
         </p>
       )}
       {review || summary.problems || summary.checked ? (
@@ -681,10 +697,10 @@ export function LocalAudit() {
             </p>
             <p>
               Expected discovery uses Claude Code, Codex, Grok Build and Grok
-              Build CLI documentation checked {rulesCheckedOn}, and the skill
-              entries in ~/.codex/config.toml and Claude Code’s user, project
-              and local settings. It doesn’t show what a running session has
-              loaded.
+              Build CLI documentation checked {rulesCheckedOn}, the folders
+              Codex 0.172.0 lists in practice, and the skill entries in
+              ~/.codex/config.toml and Claude Code’s user, project and local
+              settings. It doesn’t show what a running session has loaded.
             </p>
             <p>
               Compare copies checks complete folders on request: relative paths,

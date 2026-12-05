@@ -12,7 +12,7 @@ npx skill-layer
 
 Skills collect in `~/.claude/skills`, `~/.agents/skills`, `.cursor/skills`, `.grok/skills` and every project you work in. One name can point each tool at a different file. Run the audit in the folder where you start your agents:
 
-- **Which tool reads which copy.** Each location is marked expected, conditional, disabled or unknown for Claude Code, Codex, Grok Build and the Grok Build CLI, based on their documentation and your settings.
+- **Which tool reads which copy.** Each location is marked expected, conditional, disabled or unknown for Claude Code, Codex, Grok Build and the Grok Build CLI, based on their documentation, the folders Codex lists in practice, and your settings.
 - **Where copies disagree.** Same name, different `SKILL.md`. Compare copies checks the whole folders and lists added, missing and changed scripts, references and assets.
 - **What won't travel.** Metadata problems, departures from the Agent Skills format, and linked files that don't exist.
 - **How to fix it.** Copy fix prompt hands a finding, with paths and evidence, to the coding agent you choose.
@@ -47,7 +47,7 @@ Different definitions (1)
     Grok Build CLI: 2 copies may be found. The Grok Build CLI’s documentation doesn’t say which one is used.
 ```
 
-Needs Node 22.13 or later, 24 or 26. The audit reports what each tool's documentation says it finds, not what a running session loaded.
+Needs Node 22.22 or later, 24 or 26. The audit reports what each tool's documentation says it finds, not what a running session loaded.
 
 ## Keep a skill library
 
