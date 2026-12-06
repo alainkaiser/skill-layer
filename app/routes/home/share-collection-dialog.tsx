@@ -22,6 +22,7 @@ export function ShareCollectionDialog({
   const [copyError, setCopyError] = useState('')
   const dataRef = useRef<HTMLTextAreaElement>(null)
   const detailsRef = useRef<HTMLDetailsElement>(null)
+  const linkRef = useRef<HTMLButtonElement>(null)
   const dataId = useId()
   const payload = useMemo(() => {
     try {
@@ -58,6 +59,7 @@ export function ShareCollectionDialog({
         )
       setCopied(kind)
       setCopyError('')
+      setTimeout(() => setCopied(null), 1800)
     } catch {
       setCopied(null)
       setCopyError(
@@ -78,9 +80,14 @@ export function ShareCollectionDialog({
       <DialogContent
         title="Share collection"
         description="Send a link to someone using Skill Layer. They preview the collection before adding a copy to their library."
+        initialFocus={(type) =>
+          type === 'touch' || !linkRef.current || linkRef.current.disabled
+            ? true
+            : linkRef.current
+        }
         finalFocus={finalFocus}
         footer={
-          <div className="flex flex-wrap justify-end gap-3">
+          <div className="flex flex-wrap justify-end gap-2">
             {copyError && (
               <p role="alert" className="field-copy w-full text-destructive">
                 {copyError}
@@ -101,6 +108,7 @@ export function ShareCollectionDialog({
               </span>
             </Button>
             <Button
+              ref={linkRef}
               variant="primary"
               disabled={!payload.text}
               onClick={() => copy('link')}
@@ -164,7 +172,7 @@ export function ShareCollectionDialog({
                 value={payload.text}
                 rows={6}
                 spellCheck={false}
-                className="focus-ring mt-2 w-full resize-none rounded-md border border-control-border bg-muted/40 p-3 font-mono text-base sm:text-xs"
+                className="focus-ring mt-2 w-full resize-none rounded-md border border-control-border bg-muted/40 p-4 font-mono text-base sm:text-xs"
               />
             </details>
           )}

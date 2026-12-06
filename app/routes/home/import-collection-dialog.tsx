@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react'
-import { useId, useMemo, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '~/components/ui/button'
 import { Dialog, DialogClose, DialogContent } from '~/components/ui/dialog'
 import { Field, FieldLabel, Form, Input } from '~/components/ui/field'
@@ -46,6 +46,9 @@ export function ImportCollectionDialog({
   const [pending, setPending] = useState(false)
   const textRef = useRef<HTMLTextAreaElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    if (preview) nameRef.current?.focus()
+  }, [preview])
   const formId = useId()
   const errorId = useId()
   const labelId = useId()
@@ -100,7 +103,6 @@ export function ImportCollectionDialog({
           : readSharedCollection(text)
         setPreview(shared)
         setName(availableCollectionName(library, shared))
-        requestAnimationFrame(() => nameRef.current?.focus())
       } catch (error) {
         setError(
           error instanceof Error
@@ -155,16 +157,7 @@ export function ImportCollectionDialog({
         busy={pending}
         footer={
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {message && (
-              <p
-                id={errorId}
-                role="alert"
-                className="field-copy w-full text-destructive"
-              >
-                {message}
-              </p>
-            )}
-            {preview ? (
+            {preview && !initial ? (
               <Button
                 variant="ghost"
                 disabled={pending}
@@ -191,12 +184,12 @@ export function ImportCollectionDialog({
             >
               <span id={labelId}>
                 {pending
-                  ? 'Adding…'
+                  ? 'Importing…'
                   : !preview
                     ? 'Preview collection'
                     : plan?.kind === 'ready' && plan.existing
                       ? 'Open collection'
-                      : 'Add collection'}
+                      : 'Import collection'}
               </span>
               {!preview && <ArrowRight aria-hidden="true" />}
             </Button>
@@ -217,6 +210,16 @@ export function ImportCollectionDialog({
                 id={`${formId}-data`}
                 name="collection-data"
                 value={text}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === 'Enter' &&
+                    !event.shiftKey &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault()
+                    event.currentTarget.form?.requestSubmit()
+                  }
+                }}
                 onChange={(event) => {
                   setText(event.target.value)
                   setError('')
@@ -225,16 +228,28 @@ export function ImportCollectionDialog({
                 spellCheck={false}
                 aria-invalid={!!error}
                 aria-describedby={message ? errorId : undefined}
-                placeholder="Paste the link or text from Share collection"
-                className="focus-ring max-h-60 min-h-32 w-full resize-none rounded-md border border-control-border bg-background p-3 font-mono text-base [field-sizing:content] placeholder:font-sans sm:text-sm"
+                placeholder="Paste the link or text from Share collection…"
+                className="focus-ring max-h-60 min-h-32 w-full resize-none rounded-md border border-control-border bg-background p-4 font-mono text-base [field-sizing:content] placeholder:font-sans aria-invalid:border-destructive sm:text-sm"
               />
-              <p className="field-copy text-muted-foreground">
-                You’ll review the name and skills before anything is saved.
+              <p className="field-copy text-pretty text-muted-foreground">
+                You’ll review the name and skills before saving.{' '}
+                <span className="max-sm:hidden">
+                  <kbd className="font-sans">Enter</kbd> to continue.
+                </span>
               </p>
+              {message && (
+                <p
+                  id={errorId}
+                  role="alert"
+                  className="field-copy text-destructive"
+                >
+                  {message}
+                </p>
+              )}
             </div>
           ) : (
             <>
-              <Field name="name">
+              <Field name="name" invalid={plan?.kind === 'error'}>
                 <FieldLabel>Collection name</FieldLabel>
                 <Input
                   ref={nameRef}
@@ -247,6 +262,15 @@ export function ImportCollectionDialog({
                   }}
                   aria-describedby={message ? errorId : undefined}
                 />
+                {message && (
+                  <p
+                    id={errorId}
+                    role="alert"
+                    className="field-copy text-destructive"
+                  >
+                    {message}
+                  </p>
+                )}
               </Field>
               {name !== preview.name && (
                 <p className="field-copy text-muted-foreground">

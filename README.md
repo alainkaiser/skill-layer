@@ -12,7 +12,7 @@ npx skill-layer
 
 Skills collect in `~/.claude/skills`, `~/.agents/skills`, `.cursor/skills`, `.grok/skills` and every project you work in. One name can point each tool at a different file. Run the audit in the folder where you start your agents:
 
-- **Which tool reads which copy.** Each location is marked expected, conditional, disabled or unknown for Claude Code, Codex, Grok Build and the Grok Build CLI, based on their documentation and your settings.
+- **Which tool reads which copy.** Each location is marked expected, conditional, disabled or unknown for Claude Code, Codex, Grok Build and the Grok Build CLI, based on their documentation, the folders Codex lists in practice, and your settings.
 - **Where copies disagree.** Same name, different `SKILL.md`. Compare copies checks the whole folders and lists added, missing and changed scripts, references and assets.
 - **What won't travel.** Metadata problems, departures from the Agent Skills format, and linked files that don't exist.
 - **How to fix it.** Copy fix prompt hands a finding, with paths and evidence, to the coding agent you choose.
@@ -32,10 +32,10 @@ $ npx skill-layer audit
 Skill Layer audit · 1 skill name to review
 6 skill locations · user folders and ~/code/shop
 
-  Claude Code     2 skills expected · 2 expected locations
-  Codex           3 skills expected · 3 expected locations
-  Grok Build      4 skills expected · 5 expected locations
-  Grok Build CLI  4 skills expected · 5 expected locations
+  Claude Code     2 skills · 2 expected locations
+  Codex           3 skills · 3 expected locations
+  Grok Build      4 skills · 5 expected locations
+  Grok Build CLI  4 skills · 5 expected locations
 
 Different definitions (1)
   deploy
@@ -45,9 +45,13 @@ Different definitions (1)
       read by Claude Code, Grok Build, Grok Build CLI
     Grok Build: 2 copies may be found. Grok Build’s documentation doesn’t say which one is used.
     Grok Build CLI: 2 copies may be found. The Grok Build CLI’s documentation doesn’t say which one is used.
+
+Also found: 0 skills with identical copies, 0 skills sharing one folder between tools, 5 skill names.
+Expected discovery follows tool documentation, not what a running session loaded.
+Run npx skill-layer to compare copies and copy fix prompts, or add --json for an agent.
 ```
 
-Needs Node 22.13 or later, 24 or 26. The audit reports what each tool's documentation says it finds, not what a running session loaded.
+Needs Node 22.22 or later, 24 or 26. The audit reports what each tool's documentation says it finds, not what a running session loaded.
 
 ## Keep a skill library
 

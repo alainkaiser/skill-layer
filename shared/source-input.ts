@@ -10,6 +10,15 @@ export type GithubSource = {
   target: 'directory' | 'file'
   selectors: Selector[]
   fullDepth: boolean
+  /** A tree or blob URL can't show where a ref containing slashes ends and the path begins. */
+  refFromTreeUrl: boolean
+}
+
+function isVersionPin(value: string): boolean {
+  return (
+    /^v?\d+(?:\.\d+)+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(value) ||
+    /^[0-9a-f]{40}$/i.test(value)
+  )
 }
 
 const unsupported =
@@ -194,6 +203,7 @@ export function parseSourceInput(reference: string): GithubSource {
   let ref: string | null = null
   let sourceSelector: Selector | null = null
   let target: GithubSource['target'] = 'directory'
+  let refFromTreeUrl = false
   let parts: string[]
   if (hasControls(source) || source.includes('\\'))
     throw new ResolveError(unsupported)
@@ -235,6 +245,7 @@ export function parseSourceInput(reference: string): GithubSource {
           throw new ResolveError(
             'A tree/blob URL must include one ref and cannot also use a fragment ref.',
           )
+        refFromTreeUrl = true
         const pathParts = parts.slice(4)
         if (marker === 'blob') {
           if (pathParts.at(-1) !== 'SKILL.md')
@@ -272,12 +283,14 @@ export function parseSourceInput(reference: string): GithubSource {
     }
     const selectorMatch = /^([^/]+\/[^/@]+)@(.+)$/.exec(source)
     if (selectorMatch) {
-      if (sourceSelector)
+      const [, repository = '', suffix = ''] = selectorMatch
+      source = repository
+      if (ref === null && !sourceSelector && isVersionPin(suffix)) ref = suffix
+      else if (sourceSelector)
         throw new ResolveError(
           'Specify the skill selector only once in a source.',
         )
-      source = selectorMatch[1] ?? ''
-      sourceSelector = { kind: 'name', value: selectorMatch[2] ?? '' }
+      else sourceSelector = { kind: 'name', value: suffix }
     }
     parts = source.replace(/\/$/, '').split('/')
   }
@@ -320,6 +333,7 @@ export function parseSourceInput(reference: string): GithubSource {
       ? [sourceSelector]
       : command.names.map((value) => ({ kind: 'name', value })),
     fullDepth: command.fullDepth,
+    refFromTreeUrl,
   }
 }
 

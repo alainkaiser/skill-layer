@@ -78,10 +78,29 @@ test('parses the supported source forms and preserves ref and selector intent', 
     target: 'directory',
     selectors: [],
     fullDepth: false,
+    refFromTreeUrl: false,
   })
   assert.deepEqual(
     parseSourceInput('https://github.com/Acme/Skills.git/'),
     plain,
+  )
+  const pinned = parseSourceInput(
+    'npx skills add acme/skills@v1.2.3 --skill "Web Design"',
+  )
+  assert.equal(pinned.ref, 'v1.2.3')
+  assert.deepEqual(pinned.selectors, [{ kind: 'name', value: 'Web Design' }])
+  assert.equal(
+    canonicalSource(pinned, 'skills/web/SKILL.md'),
+    'acme/skills/skills/web#v1.2.3',
+  )
+  const commit = parseSourceInput(`acme/skills@${'f'.repeat(40)}`)
+  assert.deepEqual([commit.ref, commit.selectors], ['f'.repeat(40), []])
+  assert.deepEqual(
+    [
+      parseSourceInput('acme/skills@web-design').ref,
+      parseSourceInput('acme/skills@web-design').selectors,
+    ],
+    [null, [{ kind: 'name', value: 'web-design' }]],
   )
   assert.deepEqual(parseSourceInput('github:Acme/Skills'), plain)
   assert.deepEqual(
@@ -332,6 +351,28 @@ test('preserves explicit refs and scopes tree and blob links to their exact path
     remote.requests.filter(({ url }) => url.endsWith('/skills/code/SKILL.md'))
       .length,
     0,
+  )
+})
+
+test('a tree link on a branch whose name contains slashes resolves that branch', async () => {
+  const remote = fixture()
+  const commit = remote.responses.get(`${apiBase}/commits/main`)
+  assert.ok(commit)
+  const missing = () => Response.json({ message: 'No commit' }, { status: 404 })
+  remote.responses.set(`${apiBase}/commits/feature`, missing)
+  remote.responses.set(`${apiBase}/commits/feature%2Fnew`, commit)
+  const tree = await remote.resolve(
+    'https://github.com/acme/skills/tree/feature/new/skills/web',
+  )
+  assert.deepEqual(
+    tree.skills.map(({ source, name }) => ({ source, name })),
+    [{ source: 'acme/skills/skills/web#feature%2Fnew', name: 'Web Design' }],
+  )
+  for (const ref of ['gone', 'gone%2Fskills', 'gone%2Fskills%2Fweb'])
+    remote.responses.set(`${apiBase}/commits/${ref}`, missing)
+  await assert.rejects(
+    remote.resolve('https://github.com/acme/skills/tree/gone/skills/web'),
+    { status: 404 },
   )
 })
 

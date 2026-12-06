@@ -17,6 +17,9 @@ export type SkillMetadata = {
   fields: Record<string, unknown> | null
   body: string
 }
+export type CodexReading =
+  | { status: 'loaded'; name: string }
+  | { status: 'skipped'; reason: string }
 
 const specName = /^[\p{Ll}\p{Nd}]+(?:-[\p{Ll}\p{Nd}]+)*$/u
 const grokBuildColors = [
@@ -227,6 +230,105 @@ export function readMetadata(content: string, folder: string): SkillMetadata {
       `Grok Build accepts these color values: ${grokBuildColors.join(', ')}.`,
     )
   return result(problems, fields, name)
+}
+
+/** Quotes `key: a: b` and invalid flow-like values, line by line, as Codex does before giving up on YAML. */
+function repairCodexScalars(frontmatter: string): string | null {
+  let changed = false
+  let blockIndent: number | null = null
+  const lines: string[] = []
+  for (const line of frontmatter.split('\n')) {
+    const indent = /^ */.exec(line)?.[0].length ?? 0
+    if (blockIndent !== null) {
+      if (!line.trim() || indent > blockIndent) {
+        lines.push(line)
+        continue
+      }
+      blockIndent = null
+    }
+    const colon = line.indexOf(':')
+    const key = line.slice(0, colon)
+    const value = line.slice(colon + 1)
+    if (colon < 0 || !key.trim() || /^\S/.test(value)) {
+      lines.push(line)
+      continue
+    }
+    const start = value.trimStart()
+    const leading = value.slice(0, value.length - start.length)
+    const hash = /(?:^|\s)#/.exec(start)
+    const end = hash
+      ? start.slice(0, hash.index + hash[0].length - 1).trimEnd().length
+      : start.length
+    const scalar = start.slice(0, end).trimEnd()
+    const comment = start.slice(end)
+    const first = scalar[0]
+    if (first === '|' || first === '>') blockIndent = indent
+    let flowLike = false
+    if (first && '[{@`'.includes(first))
+      try {
+        parseYaml(scalar)
+      } catch {
+        flowLike = true
+      }
+    if (
+      !first ||
+      '|>\'"'.includes(first) ||
+      (!/:\s/.test(scalar) && !flowLike)
+    ) {
+      lines.push(line)
+      continue
+    }
+    lines.push(`${key}:${leading}'${scalar.replaceAll("'", "''")}'${comment}`)
+    changed = true
+  }
+  return changed ? lines.join('\n') : null
+}
+
+function codexText(value: unknown): string | null {
+  if (value === undefined || value === null) return ''
+  if (['string', 'number', 'boolean'].includes(typeof value))
+    return String(value).split(/\s+/).filter(Boolean).join(' ')
+  return null
+}
+
+/** Whether Codex loads this SKILL.md, following codex-rs/skills/src/parser.rs at rust-v0.172.0. */
+export function codexReading(content: string, folder: string): CodexReading {
+  const skipped = (reason: string): CodexReading => ({
+    status: 'skipped',
+    reason,
+  })
+  const lines = content.split('\n').map((line) => line.replace(/\r$/, ''))
+  const close = lines.findIndex(
+    (line, index) => index > 0 && line.trim() === '---',
+  )
+  if (content.startsWith('\uFEFF') || lines[0]?.trim() !== '---' || close < 2)
+    return skipped('no frontmatter block between --- lines')
+  const frontmatter = lines.slice(1, close).join('\n')
+  let value: unknown
+  try {
+    value = parseYaml(frontmatter)
+  } catch {
+    const repaired = repairCodexScalars(frontmatter)
+    try {
+      value = repaired === null ? undefined : parseYaml(repaired)
+    } catch {}
+    if (value === undefined) return skipped('frontmatter YAML doesn’t parse')
+  }
+  const fields = isMapping(value) ? value : value == null ? {} : null
+  const name = fields && codexText(fields.name)
+  const description = fields && codexText(fields.description)
+  if (
+    !fields ||
+    name === null ||
+    description === null ||
+    (fields.metadata != null && !isMapping(fields.metadata))
+  )
+    return skipped('frontmatter YAML doesn’t parse')
+  const loadedName = name || folder
+  if ([...loadedName].length > 64)
+    return skipped('name is longer than 64 characters')
+  if (!description) return skipped('no description')
+  return { status: 'loaded', name: loadedName }
 }
 
 function relativeTarget(raw: string): string | null {

@@ -7,6 +7,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  pendingLabel,
   triggerRef,
   removedFocusRef,
   onConfirm,
@@ -15,6 +16,7 @@ export function ConfirmDialog({
   title: string
   description: string
   confirmLabel: string
+  pendingLabel: string
   triggerRef: RefObject<HTMLElement | null>
   removedFocusRef: RefObject<HTMLElement | null>
   onConfirm: () => Promise<boolean>
@@ -50,7 +52,8 @@ export function ConfirmDialog({
             </DialogClose>
             <Button
               disabled={pending}
-              className="border-transparent bg-destructive text-primary-foreground hover:bg-destructive/90"
+              focusableWhenDisabled={pending}
+              className="border-destructive/30 bg-destructive/15 text-destructive hover:bg-destructive/25"
               onClick={async () => {
                 setPending(true)
                 confirmed.current = true
@@ -61,7 +64,7 @@ export function ConfirmDialog({
                 }
               }}
             >
-              {pending ? 'Saving…' : confirmLabel}
+              {pending ? pendingLabel : confirmLabel}
             </Button>
           </div>
         }

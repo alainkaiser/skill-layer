@@ -24,6 +24,7 @@ export function Toaster() {
       toastOptions={{
         className:
           'font-sans shadow-pop [&_[data-icon]]:text-accent-foreground',
+        classNames: { error: '[&_[data-icon]]:text-destructive!' },
       }}
     />
   )

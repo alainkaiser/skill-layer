@@ -11,6 +11,7 @@ import type {
   AuditIssue,
   AuditReport,
   Harness,
+  Visibility,
 } from '../../../shared/audit'
 import { harnesses } from '../../../shared/audit'
 import {
@@ -225,6 +226,23 @@ function ScanProblems({ report }: { report: AuditReport }) {
   )
 }
 
+const visibilityOrder: Visibility['state'][] = [
+  'expected',
+  'conditional',
+  'unknown',
+  'disabled',
+]
+
+function mostVisible(entries: AuditEntry[], harness: Harness) {
+  const states = new Set(
+    entries.map(
+      (entry) =>
+        entry.visibility.find((item) => item.harness === harness)?.state,
+    ),
+  )
+  return visibilityOrder.find((state) => states.has(state)) ?? 'not-listed'
+}
+
 function AllSkills({ report }: { report: AuditReport }) {
   const [query, setQuery] = useState('')
   const [tool, setTool] = useState<Harness | 'any'>('any')
@@ -323,11 +341,7 @@ function AllSkills({ report }: { report: AuditReport }) {
                       <span key={harness} className="flex w-9 justify-center">
                         <ToolState
                           harness={harness}
-                          state={
-                            entries.some((entry) => visibleTo(entry, harness))
-                              ? 'expected'
-                              : 'not-listed'
-                          }
+                          state={mostVisible(entries, harness)}
                         />
                       </span>
                     ))}
@@ -465,19 +479,22 @@ function Results({ report, stale }: { report: AuditReport; stale: boolean }) {
             {summary.headline}
           </h2>
           <p className="mt-1 text-muted-foreground tabular-nums">
-            {report.entries.length} skill locations ·{' '}
+            {report.entries.length}{' '}
+            {report.entries.length === 1 ? 'skill location' : 'skill locations'}{' '}
+            ·{' '}
             {report.projectPath
               ? `user folders and ${tilde(report, report.projectPath)}`
               : 'user folders only'}{' '}
-            ·{' '}
+            · scanned{' '}
             {new Date(report.scannedAt).toLocaleTimeString([], {
               hour: '2-digit',
               minute: '2-digit',
+              second: '2-digit',
             })}
           </p>
           {stale && (
             <p role="status" className="mt-1 text-sm">
-              The folder changed. Scan again to include it.
+              The project folder above changed. Run the audit again to use it.
             </p>
           )}
         </div>
@@ -487,8 +504,10 @@ function Results({ report, stale }: { report: AuditReport; stale: boolean }) {
           role="status"
           className="mt-4 rounded-lg border border-destructive/25 bg-destructive/5 px-4 py-3 text-destructive"
         >
-          Some locations could not be fully checked. This report is incomplete;
-          see the scan problems below.
+          {report.nestedSearch.status === 'partial' &&
+            `${report.nestedSearch.message} `}
+          Some locations could not be fully checked. This report is incomplete
+          {summary.problems ? '; see the scan problems below.' : '.'}
         </p>
       )}
       {review || summary.problems || summary.checked ? (
@@ -508,8 +527,11 @@ function Results({ report, stale }: { report: AuditReport; stale: boolean }) {
         </>
       ) : (
         <p className="mt-6 max-w-[64ch] text-muted-foreground">
-          Nothing needs a decision. Every tool gets one version of each skill it
-          finds.
+          {report.entries.length === 0
+            ? 'No SKILL.md files were found. Open “Scan locations and settings” to see where the audit looked.'
+            : summary.partial
+              ? 'No conflicts in the folders that could be read.'
+              : 'Nothing needs a decision. Every tool gets one version of each skill it finds.'}
         </p>
       )}
       <section aria-label="No action needed" className="mt-12">
@@ -531,7 +553,7 @@ function Results({ report, stale }: { report: AuditReport; stale: boolean }) {
             <FindingList report={report} kind="shared" />
           </Reference>
           <Reference
-            summary={`All ${skillNames} ${skillNames === 1 ? 'skill' : 'skills'} by tool`}
+            summary={`${skillNames === 1 ? '1 skill' : `All ${skillNames} skills`} by tool`}
             count={skillNames}
           >
             <AllSkills report={report} />
@@ -567,7 +589,7 @@ export function LocalAudit() {
     setRunning(true)
     setError('')
     try {
-      const result = await scanLocalSkills(project, controller.signal)
+      const result = await scanLocalSkills(project.trim(), controller.signal)
       if (!controller.signal.aborted) {
         setReport(result)
         setScannedFor(project.trim())
@@ -622,7 +644,11 @@ export function LocalAudit() {
               value={project}
               readOnly={running}
               placeholder="/path/to/your/project"
-              aria-describedby="audit-scope"
+              aria-invalid={!!error}
+              className="aria-invalid:border-destructive"
+              aria-describedby={
+                error ? 'audit-error audit-scope' : 'audit-scope'
+              }
               spellCheck={false}
               autoCapitalize="off"
               onValueChange={(value) => {
@@ -630,6 +656,15 @@ export function LocalAudit() {
                 setError('')
               }}
             />
+            {error && (
+              <p
+                id="audit-error"
+                role="alert"
+                className="field-copy text-destructive"
+              >
+                {error}
+              </p>
+            )}
           </Field>
           <p id="audit-scope" className="-mt-2 text-muted-foreground">
             Leave blank for your user skill folders only. A project adds its
@@ -648,17 +683,27 @@ export function LocalAudit() {
                   running && 'animate-pulse motion-reduce:animate-none',
                 )}
               />
-              {running ? 'Scanning…' : report ? 'Scan again' : 'Run audit'}
+              {running
+                ? 'Running audit…'
+                : report
+                  ? 'Run audit again'
+                  : 'Run audit'}
             </Button>
+            {running && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  requestRef.current?.abort()
+                  setRunning(false)
+                }}
+              >
+                Cancel
+              </Button>
+            )}
             <span role="status" className="text-muted-foreground">
               {running ? 'Reading local skill definitions…' : ''}
             </span>
           </div>
-          {error && (
-            <p role="alert" className="text-destructive">
-              {error}
-            </p>
-          )}
         </Form>
         {report && <Results key={report.id} report={report} stale={stale} />}
         <Disclosure
@@ -681,10 +726,10 @@ export function LocalAudit() {
             </p>
             <p>
               Expected discovery uses Claude Code, Codex, Grok Build and Grok
-              Build CLI documentation checked {rulesCheckedOn}, and the skill
-              entries in ~/.codex/config.toml and Claude Code’s user, project
-              and local settings. It doesn’t show what a running session has
-              loaded.
+              Build CLI documentation checked {rulesCheckedOn}, the folders
+              Codex 0.172.0 lists in practice, and the skill entries in
+              ~/.codex/config.toml and Claude Code’s user, project and local
+              settings. It doesn’t show what a running session has loaded.
             </p>
             <p>
               Compare copies checks complete folders on request: relative paths,
