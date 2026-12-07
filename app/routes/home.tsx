@@ -8,7 +8,7 @@ import { verifyAccount } from '~/lib/api'
 import { cn } from '~/lib/cn'
 import { useLibrary } from '~/lib/use-library'
 import { authContext } from '~/services/auth.server'
-import { readLibrary } from '~/services/library.server'
+import { readLibrary, selectLibrary } from '~/services/library.server'
 import {
   linkedCollectionData,
   readCollectionLink,
@@ -66,9 +66,13 @@ const notices = {
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const scope = context.get(authContext)
-  let user: Awaited<ReturnType<typeof scope.currentUser>>
+  const verifying = scope.currentUser()
+  const selected = scope.hasSessionCookie
+    ? selectLibrary(scope.client)
+    : undefined
+  let user: Awaited<typeof verifying>
   try {
-    user = await scope.currentUser()
+    user = await verifying
   } catch (error) {
     if (!(error instanceof Response)) throw error
     return data(
@@ -98,7 +102,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     return {
       kind: 'ready' as const,
       account,
-      library: await readLibrary(scope.client, user.id),
+      library: await readLibrary(scope.client, user.id, selected),
     }
   } catch (error) {
     if (!(error instanceof Response)) throw error

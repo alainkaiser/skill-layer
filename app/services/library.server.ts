@@ -2,15 +2,18 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { LibraryDocument } from '../../shared/library'
 import { parseLibrary } from '../../shared/library-schema'
 
+export function selectLibrary(client: SupabaseClient) {
+  return Promise.resolve(
+    client.from('libraries').select('owner_id, document').maybeSingle(),
+  )
+}
+
 export async function readLibrary(
   client: SupabaseClient,
   owner: string,
+  selected = selectLibrary(client),
 ): Promise<LibraryDocument> {
-  const { data, error, status } = await client
-    .from('libraries')
-    .select('document')
-    .eq('owner_id', owner)
-    .maybeSingle()
+  const { data, error, status } = await selected
   if (error) {
     if (status === 401)
       throw new Response('Your session ended. Sign in again.', { status: 401 })
@@ -19,6 +22,8 @@ export async function readLibrary(
     })
   }
   if (!data) return { version: 1, revision: 0, skills: [], collections: [] }
+  if (data.owner_id !== owner)
+    throw new Response('Your account changed. Sign in again.', { status: 401 })
   try {
     return parseLibrary(data.document)
   } catch {

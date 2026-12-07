@@ -42,6 +42,7 @@ function fixture({ shortFirstSession = false, expiredSessions = false } = {}) {
       { status, headers: { 'x-supabase-api-version': '2024-01-01' } },
     )
   const cookies = new Map()
+  const overlap = { holdUser: false, libraryArrived: null, userAnswered: 0 }
   const originalFetch = globalThis.fetch
   globalThis.fetch = async (input, init) => {
     const request = new Request(input, init)
@@ -92,6 +93,12 @@ function fixture({ shortFirstSession = false, expiredSessions = false } = {}) {
       })
     }
     if (url.pathname === '/auth/v1/user') {
+      if (overlap.holdUser)
+        await Promise.race([
+          overlap.libraryArrived.promise,
+          new Promise((resolve) => setTimeout(resolve, 500)),
+        ])
+      overlap.userAnswered += 1
       if (upstream.authDown)
         return authError(500, 'unexpected_failure', 'Auth is down')
       if (upstream.deleted)
@@ -115,6 +122,7 @@ function fixture({ shortFirstSession = false, expiredSessions = false } = {}) {
         ? authError(500, 'unexpected_failure', 'Auth is down')
         : new Response(null, { status: 204 })
     if (url.pathname === '/rest/v1/libraries') {
+      overlap.libraryArrived?.resolve(overlap.userAnswered)
       if (upstream.tableMissing)
         return Response.json(
           {
@@ -124,10 +132,11 @@ function fixture({ shortFirstSession = false, expiredSessions = false } = {}) {
           },
           { status: 404 },
         )
-      if (upstream.corrupt) return Response.json([{ document: { version: 2 } }])
+      if (upstream.corrupt)
+        return Response.json([{ owner_id: 'alice', document: { version: 2 } }])
       return databaseDown
         ? Response.json({ message: 'database unavailable' }, { status: 503 })
-        : Response.json(document ? [{ document }] : [])
+        : Response.json(document ? [{ owner_id: 'alice', document }] : [])
     }
     if (url.pathname === '/rest/v1/rpc/save_library') {
       lastWrite = await request.json()
@@ -197,6 +206,12 @@ function fixture({ shortFirstSession = false, expiredSessions = false } = {}) {
       globalThis.fetch = originalFetch
     },
     upstream,
+    holdUserUntilLibraryRead: () => {
+      overlap.holdUser = true
+      overlap.libraryArrived = Promise.withResolvers()
+      overlap.userAnswered = 0
+      return overlap.libraryArrived.promise
+    },
     hasSession: () =>
       [...cookies.keys()].some(
         (name) => /auth-token/.test(name) && !/code-verifier/.test(name),
@@ -764,6 +779,42 @@ test('an explicit local sign-out still clears a session that an unclassified ref
     const still = await f.request('/')
     assert.equal(still.status, 200)
     assert.match(await still.text(), /Continue with GitHub/)
+  } finally {
+    f.restore()
+  }
+})
+
+test('the signed-in page reads the library while the session is still being verified', async () => {
+  const f = fixture()
+  try {
+    await signedIn(f)
+    const answeredBeforeLibraryRead = f.holdUserUntilLibraryRead()
+    const page = await f.request('/')
+    assert.equal(await answeredBeforeLibraryRead, 0)
+    assert.equal(page.status, 200)
+    assert.match(await visibleText(page), /Signed in as alice/)
+  } finally {
+    f.restore()
+  }
+})
+
+test('the signed-in page never shows a stored library that belongs to another account', async () => {
+  const f = fixture()
+  try {
+    await signedIn(f)
+    const saved = await f.request('/api/library', {
+      method: 'PUT',
+      account: 'alice',
+      body: { ...blank, collections: [{ id: 'favorites', name: 'Favorites' }] },
+    })
+    assert.equal(saved.status, 200)
+    assert.match(await visibleText(await f.request('/')), /Favorites/)
+    f.switchTo({ ...user, id: 'bob', user_metadata: { user_name: 'bob' } })
+    const page = await f.request('/')
+    const html = await visibleText(page)
+    assert.equal(page.status, 401)
+    assert.doesNotMatch(html, /Favorites/)
+    assert.match(html, /Signed in as bob/)
   } finally {
     f.restore()
   }

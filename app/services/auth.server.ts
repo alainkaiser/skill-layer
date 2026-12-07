@@ -105,6 +105,9 @@ function requestScope(request: Request) {
   return {
     client,
     origin,
+    hasSessionCookie: [...cookies.keys()].some((name) =>
+      /^sb-.+-auth-token(?:\.\d+)?$/.test(name),
+    ),
     outgoing,
     cacheHeaders,
     currentUser: () => (verified ??= currentUser()),
