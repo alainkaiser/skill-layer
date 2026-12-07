@@ -29,6 +29,19 @@ export default defineConfig(({ command }) => ({
         })
       },
     },
+    {
+      name: 'warm-first-request',
+      apply: 'serve',
+      configureServer(server) {
+        server.httpServer?.once('listening', async () => {
+          const origin = `http://127.0.0.1:${server.config.server.port}`
+          for (const path of ['/', '/@react-router/critical.css?pathname=/'])
+            await fetch(`${origin}${path}`)
+              .then((response) => response.arrayBuffer())
+              .catch(() => {})
+        })
+      },
+    },
   ],
   build: { license: { fileName: 'THIRD-PARTY-NOTICES.md' } },
   resolve: { tsconfigPaths: true },
@@ -36,5 +49,6 @@ export default defineConfig(({ command }) => ({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
+    warmup: { clientFiles: ['./app/root.tsx', './app/routes/home.tsx'] },
   },
 }))
