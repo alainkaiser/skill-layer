@@ -1,11 +1,27 @@
 import type { Skill } from '../../shared/library.js'
 
-/** Quotes for POSIX shells and PowerShell, which also ends strings at typographic quotes. */
-export function shellArgument(value: string) {
-  if (/^[\w./:-][\w./:@-]*$/.test(value) && !value.startsWith('-')) return value
-  if (!/['‘’‚‛]/.test(value)) return `'${value}'`
-  if (!/["“”„$`\\!]/.test(value)) return `"${value}"`
-  return `'${value.replaceAll("'", "'\\''")}'`
+/**
+ * Writes an argument that sh, bash, zsh, PowerShell and cmd.exe all read back
+ * unchanged, or returns null. The allowed characters contain no command
+ * separator, expansion, escape or quote in any of these shells, so even a
+ * shell that reads the double quotes differently, such as cmd.exe running
+ * npx.cmd for PowerShell, cannot run part of the value as a command.
+ * `%` is allowed only in the `%XX` escapes of encoded Git refs.
+ */
+export function shellArgument(value: string): string | null {
+  if (value.startsWith('-')) return null
+  if (/^[A-Za-z][\w./:@-]*$/.test(value)) return value
+  if (/^(?:[\p{L}\p{M}\p{N} _.,/:@+=#~'‘’-]|%[0-9A-F]{2})+$/u.test(value))
+    return `"${value}"`
+  return null
+}
+
+export function skillsWithoutCommands(skills: Skill[]) {
+  return skills.filter(
+    (skill) =>
+      shellArgument(skill.source) === null ||
+      shellArgument(skill.name) === null,
+  )
 }
 
 export function installedSkillName(name: string) {
@@ -35,7 +51,11 @@ export function skillNameCollisions(skills: Skill[]) {
 }
 
 export function skillCommands(skills: Skill[]) {
-  if (skillNameCollisions(skills).length) return []
+  if (
+    skillNameCollisions(skills).length ||
+    skillsWithoutCommands(skills).length
+  )
+    return []
   const sources = new Map<string, Set<string>>()
   for (const skill of skills) {
     const names = sources.get(skill.source) ?? new Set<string>()

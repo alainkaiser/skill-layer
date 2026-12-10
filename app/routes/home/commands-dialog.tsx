@@ -4,7 +4,11 @@ import { Button } from '~/components/ui/button'
 import { Dialog, DialogContent } from '~/components/ui/dialog'
 import { Path } from '~/components/ui/path'
 import type { Skill } from '~/data/library'
-import { skillCommands, skillNameCollisions } from '~/lib/commands'
+import {
+  skillCommands,
+  skillNameCollisions,
+  skillsWithoutCommands,
+} from '~/lib/commands'
 
 export function CommandsDialog({
   skills,
@@ -27,6 +31,7 @@ export function CommandsDialog({
   const conflictingNames = new Map<string, string>()
   for (const [name, items] of collisions)
     for (const skill of items) conflictingNames.set(skill.id, name)
+  const unsafe = new Set(skillsWithoutCommands(skills).map((skill) => skill.id))
   const commands = skillCommands(skills)
   const text = commands.join('\n\n')
   const listRef = useRef<HTMLUListElement>(null)
@@ -123,7 +128,9 @@ export function CommandsDialog({
                 />
               ) : (
                 <p className="field-copy p-4 text-muted-foreground">
-                  Resolve the conflicting skills below.
+                  {collisions.length
+                    ? 'Resolve the conflicting skills below.'
+                    : 'Remove the skills marked below.'}
                 </p>
               )}
             </section>
@@ -154,6 +161,15 @@ export function CommandsDialog({
                 before copying commands.
               </p>
             )}
+            {unsafe.size > 0 && (
+              <p
+                role="alert"
+                className="field-copy mb-2 rounded-md border border-destructive/25 bg-destructive/5 p-3 text-destructive"
+              >
+                Some names or sources contain characters a terminal could run as
+                code. Remove those skills to copy commands for the rest.
+              </p>
+            )}
             <ul ref={listRef} className="divide-y divide-border">
               {skills.map((skill, index) => (
                 <li
@@ -173,6 +189,11 @@ export function CommandsDialog({
                         <code className="wrap-anywhere font-mono">
                           {conflictingNames.get(skill.id)}
                         </code>
+                      </p>
+                    )}
+                    {unsafe.has(skill.id) && (
+                      <p className="field-copy w-full text-destructive">
+                        No safe install command for this name or source.
                       </p>
                     )}
                   </div>
