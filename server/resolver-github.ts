@@ -4,6 +4,7 @@ export const limits = {
   timeoutMs: 20_000,
   requestTimeoutMs: 8_000,
   requests: 103,
+  apiRequests: 8,
   totalBytes: 8 * 1024 * 1024,
   treeBytes: 4 * 1024 * 1024,
   skillBytes: 256 * 1024,
@@ -43,6 +44,7 @@ export function githubReader(
   token?: string,
 ) {
   let requests = 0
+  let apiRequests = 0
   let totalBytes = 0
 
   async function text(
@@ -68,6 +70,12 @@ export function githubReader(
     if (requests > limits.requests)
       throw new ResolveError(
         'Discovery exceeded its request limit. Use a link to a specific skill directory.',
+        422,
+      )
+    if (parsed.hostname === 'api.github.com') apiRequests += 1
+    if (apiRequests > limits.apiRequests)
+      throw new ResolveError(
+        'Discovery exceeded its GitHub API limit. For a branch name with slashes, use owner/repo/path#branch.',
         422,
       )
     const requestSignal = AbortSignal.any([

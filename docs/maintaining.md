@@ -40,7 +40,7 @@ Each Vercel environment needs four variables:
 
 - `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` for that environment's Supabase project.
 - `SKILL_LAYER_ORIGIN`, the exact HTTPS origin from the table, with no trailing slash. Add `<origin>/auth/callback` to the Supabase redirect allowlist.
-- `GITHUB_TOKEN`, a fine-grained token with no repository permissions. Each source lookup makes three GitHub API calls, and anonymous calls are limited to 60 per hour per IP, which Vercel functions share. The token is only sent to `api.github.com`.
+- `GITHUB_TOKEN`, a fine-grained token with no repository permissions. A source lookup makes three GitHub API calls, and at most eight when it probes a tree link for a branch name with slashes. The token's limit, 5,000 calls an hour, is shared by every account; anonymous calls are limited to 60 per hour per IP, which Vercel functions share. The token is only sent to `api.github.com`.
 
 GitHub's OAuth callback is `https://<project-ref>.supabase.co/auth/v1/callback`. Production has its own GitHub OAuth app.
 
