@@ -1,4 +1,3 @@
-import { parseDocument } from 'yaml'
 import type { ResolvedSource, SkillReference } from '../shared/library.js'
 import { ResolveError } from '../shared/resolver-error.js'
 import {
@@ -12,6 +11,7 @@ import {
   isRecord,
   limits,
 } from './resolver-github.js'
+import { parseYaml } from './yaml.js'
 
 export { ResolveError } from '../shared/resolver-error.js'
 
@@ -107,10 +107,7 @@ function parseMetadata(
     throw new ResolveError(`${path}: frontmatter exceeds 32 KiB.`, 422)
   let data: unknown
   try {
-    const document = parseDocument(yaml, { uniqueKeys: true, strict: true })
-    if (document.errors.length || document.warnings.length)
-      throw new Error('Invalid YAML')
-    data = document.toJS({ maxAliasCount: 50 })
+    data = parseYaml(yaml)
   } catch {
     throw new ResolveError(
       `${path}: malformed or unsupported YAML frontmatter.`,
