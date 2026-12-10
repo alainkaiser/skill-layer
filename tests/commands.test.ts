@@ -13,6 +13,7 @@ import {
   sourceUrl,
 } from '../app/lib/commands.js'
 import type { Skill } from '../shared/library.js'
+import { parseSourceInput } from '../shared/source-input.js'
 
 function skill(name: string, source = 'owner/repo'): Skill {
   return {
@@ -34,11 +35,27 @@ test('commands combine skills from a source and delegate tool selection to CLI',
       skill('terraform', 'owner/infra'),
     ]),
     [
-      'npx skills add owner/repo --skill react design',
-      'npx skills add owner/infra --skill terraform',
+      'npx skills add "owner/repo" --skill "react" "design"',
+      'npx skills add "owner/infra" --skill "terraform"',
     ],
   )
   assert.deepEqual(skillCommands([]), [])
+})
+
+test('commands carry a pinned ref decoded, as the skills CLI reads it', () => {
+  for (const [ref, encoded] of [
+    ['release/v1', 'release%2Fv1'],
+    ['feat/\u0370x', 'feat%2F%CD%B0x'],
+  ]) {
+    const [command] = skillCommands([
+      skill('react', `owner/repo/skills#${encoded}`),
+    ])
+    assert.equal(
+      command,
+      `npx skills add "owner/repo/skills#${ref}" --skill "react"`,
+    )
+    assert.equal(parseSourceInput(command).ref, ref)
+  }
 })
 
 test('selected skills with colliding install directories cannot produce commands', () => {
@@ -66,6 +83,17 @@ const hostileValues = [
   'a%PATH%b',
   'a%2fb',
   'a%b',
+  'a%41',
+  '%CD%41',
+  '%CD:~0,1%41',
+  'feat%2F%CD%B0x',
+  '/x',
+  'a\u02BAb',
+  'a\u02BCb',
+  'a\u2474b',
+  'a\u3164b',
+  'a\uFE0Fb',
+  'a\u202Eb',
   'a^b',
   'a(b)',
   'a{b}',
@@ -79,7 +107,18 @@ const hostileValues = [
   '-option',
 ]
 
+const hostileRefs = [
+  'owner/repo#x%26calc%26x',
+  'owner/repo#%24(printf%20BAD)',
+  'owner/repo#%25CD%25',
+  'owner/repo#a%40b',
+  'owner/repo#%E2%80%99%3Bcalc',
+  'owner/repo#%CD%41',
+]
+
 test('names and sources a shell could run as code produce no command', () => {
+  for (const source of hostileRefs)
+    assert.deepEqual(skillCommands([skill('react', source)]), [], source)
   for (const value of hostileValues) {
     assert.equal(shellArgument(value), null, value)
     assert.deepEqual(skillCommands([skill(value)]), [], value)
@@ -102,7 +141,8 @@ function corpus() {
     ...Array.from({ length: 95 }, (_, index) =>
       String.fromCharCode(32 + index),
     ),
-    ...'’‘“”„‚‛–—\u00A0\u3000é日\u0301',
+    ...'’‘“”„‚‛–—\u00A0\u3000é日\u0301\u02BA\u02BC\u2474\u3164\uFE0F\uFF21',
+    ...['%2F', '%CD', '%41', '%25'],
   ]
   let seed = 20261208
   const random = () => {
@@ -128,6 +168,10 @@ function corpus() {
     'a+b,c',
     'two  spaces',
     'release%2Fv1',
+    'G',
+    'L',
+    'NUL',
+    '\uFF21',
   ]
   for (let index = 0; index < 600; index++) {
     const length = 1 + Math.floor(random() * 10)
@@ -141,12 +185,16 @@ function corpus() {
   return values.filter((value) => value.trim() === value)
 }
 
-const shells: Array<[string, string[]]> = [
+const globalAliases =
+  "alias -g G='| printf BAD' L='; printf BAD' NUL='> /dev/null'\n"
+
+const shells: Array<[string, string[], boolean?]> = [
   ['sh', ['-c']],
   ['dash', ['-c']],
   ['bash', ['-c']],
   ['zsh', ['-f', '-c']],
   ['zsh', ['-f', '-o', 'extendedglob', '-c']],
+  ['zsh', ['-c'], true],
   ['pwsh', ['-NoProfile', '-NonInteractive', '-Command']],
 ]
 
@@ -165,10 +213,22 @@ test('copied commands reach npx as the exact arguments in real shells', async (t
   assert.equal(together.length, 1)
   commands.push(...together)
   expected.push(['skills', 'add', 'owner/repo', '--skill', ...names.values()])
-  for (const value of accepted) {
-    const source = `owner/repo/${value}#release%2Fv1`
-    commands.push(...skillCommands([skill(value, source)]))
-    expected.push(['skills', 'add', source, '--skill', value])
+  for (const value of accepted.filter((value) => !value.includes('#'))) {
+    for (const [ref, decoded] of [
+      ['release%2Fv1', 'release/v1'],
+      ['feat%2F%CD%B0x', 'feat/\u0370x'],
+    ]) {
+      commands.push(
+        ...skillCommands([skill(value, `owner/repo/${value}#${ref}`)]),
+      )
+      expected.push([
+        'skills',
+        'add',
+        `owner/repo/${value}#${decoded}`,
+        '--skill',
+        value,
+      ])
+    }
   }
   const bin = await mkdtemp(join(tmpdir(), 'skill-layer-npx-'))
   t.after(() => rm(bin, { recursive: true, force: true }))
@@ -177,11 +237,23 @@ test('copied commands reach npx as the exact arguments in real shells', async (t
     "#!/bin/sh\nprintf '%s\\000' \"$@\"\nprintf '\\n'\n",
     { mode: 0o755 },
   )
-  for (const [shell, args] of shells) {
-    await t.test(`${shell} ${args.slice(0, -1).join(' ')}`.trim(), (t) => {
+  await writeFile(join(bin, '.zshenv'), globalAliases)
+  for (const [shell, args, zshenv] of shells) {
+    const label = [
+      shell,
+      ...args.slice(0, -1),
+      zshenv ? 'with global aliases' : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+    await t.test(label, (t) => {
       const result = spawnSync(shell, [...args, commands.join('\n')], {
         encoding: 'utf8',
-        env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` },
+        env: {
+          ...process.env,
+          PATH: `${bin}${delimiter}${process.env.PATH}`,
+          ...(zshenv ? { ZDOTDIR: bin } : {}),
+        },
         maxBuffer: 16 * 1024 * 1024,
       })
       if (result.error) {

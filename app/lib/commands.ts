@@ -1,25 +1,52 @@
 import type { Skill } from '../../shared/library.js'
 
+const argumentCharacters =
+  /^[\p{Lu}\p{Ll}\p{Lt}\p{Lo}\p{M}\p{N} _.,/:@+=#~'‘’-]+$/u
+
 /**
- * Writes an argument that sh, bash, zsh, PowerShell and cmd.exe all read back
- * unchanged, or returns null. The allowed characters contain no command
- * separator, expansion, escape or quote in any of these shells, so even a
- * shell that reads the double quotes differently, such as cmd.exe running
- * npx.cmd for PowerShell, cannot run part of the value as a command.
- * `%` is allowed only in the `%XX` escapes of encoded Git refs.
+ * Writes a double-quoted argument that sh, bash, zsh, PowerShell and cmd.exe
+ * all read back unchanged, or returns null. The allowed characters contain no
+ * command separator, expansion, escape or quote in any of these shells, so
+ * even a shell that reads the quotes differently, such as cmd.exe running
+ * npx.cmd for PowerShell, cannot run part of the value as a command. Windows
+ * programs that use a legacy code page map some lookalike characters to ASCII
+ * punctuation, so the NFKC form, which folds most of them, must pass too. A
+ * leading `-` would read as an option and a leading `/` as a path in Git Bash.
  */
 export function shellArgument(value: string): string | null {
-  if (value.startsWith('-')) return null
-  if (/^[A-Za-z][\w./:@-]*$/.test(value)) return value
-  if (/^(?:[\p{L}\p{M}\p{N} _.,/:@+=#~'‘’-]|%[0-9A-F]{2})+$/u.test(value))
-    return `"${value}"`
-  return null
+  if (
+    /^[-/]/.test(value) ||
+    /\p{Default_Ignorable_Code_Point}/u.test(value) ||
+    !argumentCharacters.test(value) ||
+    !argumentCharacters.test(value.normalize('NFKC'))
+  )
+    return null
+  return `"${value}"`
+}
+
+/**
+ * The skills CLI percent-decodes the ref after `#`, so the command carries it
+ * decoded: cmd.exe would expand `%XX%` pairs as variables. A ref that still
+ * needs `%`, because it contains `@` or `%`, gets no command.
+ */
+function sourceArgument(source: string) {
+  const hash = source.indexOf('#')
+  if (hash < 0) return shellArgument(source)
+  let ref: string
+  try {
+    ref = decodeURIComponent(source.slice(hash + 1))
+  } catch {
+    return null
+  }
+  return shellArgument(
+    `${source.slice(0, hash)}#${ref.replace(/[%@]/g, encodeURIComponent)}`,
+  )
 }
 
 export function skillsWithoutCommands(skills: Skill[]) {
   return skills.filter(
     (skill) =>
-      shellArgument(skill.source) === null ||
+      sourceArgument(skill.source) === null ||
       shellArgument(skill.name) === null,
   )
 }
@@ -64,7 +91,7 @@ export function skillCommands(skills: Skill[]) {
   }
   return [...sources].map(
     ([source, names]) =>
-      `npx skills add ${shellArgument(source)} --skill ${[...names].map(shellArgument).join(' ')}`,
+      `npx skills add ${sourceArgument(source)} --skill ${[...names].map(shellArgument).join(' ')}`,
   )
 }
 

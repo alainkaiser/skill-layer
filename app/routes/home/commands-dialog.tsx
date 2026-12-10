@@ -1,5 +1,5 @@
 import { Check, Copy, Terminal, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Button } from '~/components/ui/button'
 import { Dialog, DialogContent } from '~/components/ui/dialog'
 import { Path } from '~/components/ui/path'
@@ -35,6 +35,7 @@ export function CommandsDialog({
   const commands = skillCommands(skills)
   const text = commands.join('\n\n')
   const listRef = useRef<HTMLUListElement>(null)
+  const reasonId = useId()
   const selectionTitleRef = useRef<HTMLHeadingElement>(null)
   const codeRef = useRef<HTMLTextAreaElement>(null)
   const copyRef = useRef<HTMLButtonElement>(null)
@@ -128,9 +129,11 @@ export function CommandsDialog({
                 />
               ) : (
                 <p className="field-copy p-4 text-muted-foreground">
-                  {collisions.length
-                    ? 'Resolve the conflicting skills below.'
-                    : 'Remove the skills marked below.'}
+                  {collisions.length && unsafe.size
+                    ? 'Resolve the conflicting skills and remove the unsafe ones below.'
+                    : collisions.length
+                      ? 'Resolve the conflicting skills below.'
+                      : 'Remove the skills marked below.'}
                 </p>
               )}
             </section>
@@ -184,7 +187,10 @@ export function CommandsDialog({
                       <Path value={skill.source} />
                     </p>
                     {conflictingNames.has(skill.id) && (
-                      <p className="field-copy w-full text-destructive">
+                      <p
+                        id={`${reasonId}-conflict-${index}`}
+                        className="field-copy w-full text-destructive"
+                      >
                         Conflicting install name:{' '}
                         <code className="wrap-anywhere font-mono">
                           {conflictingNames.get(skill.id)}
@@ -192,7 +198,10 @@ export function CommandsDialog({
                       </p>
                     )}
                     {unsafe.has(skill.id) && (
-                      <p className="field-copy w-full text-destructive">
+                      <p
+                        id={`${reasonId}-unsafe-${index}`}
+                        className="field-copy w-full text-destructive"
+                      >
                         No safe install command for this name or source.
                       </p>
                     )}
@@ -201,6 +210,15 @@ export function CommandsDialog({
                     variant="ghost"
                     size="icon"
                     aria-label={`Remove ${skill.title} (${skill.source}) from ${scope.kind === 'selection' ? 'selection' : 'these commands'}`}
+                    aria-describedby={
+                      [
+                        conflictingNames.has(skill.id) &&
+                          `${reasonId}-conflict-${index}`,
+                        unsafe.has(skill.id) && `${reasonId}-unsafe-${index}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' ') || undefined
+                    }
                     onClick={() => {
                       const buttons =
                         listRef.current?.querySelectorAll('button')
