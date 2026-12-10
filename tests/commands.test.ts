@@ -171,6 +171,7 @@ function corpus() {
     'G',
     'L',
     'NUL',
+    'スーパー',
     '\uFF21',
   ]
   for (let index = 0; index < 600; index++) {

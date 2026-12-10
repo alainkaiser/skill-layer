@@ -1,7 +1,7 @@
 import type { Skill } from '../../shared/library.js'
 
 const argumentCharacters =
-  /^[\p{Lu}\p{Ll}\p{Lt}\p{Lo}\p{M}\p{N} _.,/:@+=#~'‘’-]+$/u
+  /^(?:(?![\u02B0-\u02FF])[\p{L}\p{M}\p{N} _.,/:@+=#~'‘’-])+$/u
 
 /**
  * Writes a double-quoted argument that sh, bash, zsh, PowerShell and cmd.exe
@@ -12,6 +12,8 @@ const argumentCharacters =
  * programs that use a legacy code page map some lookalike characters to ASCII
  * punctuation, so the NFKC form, which folds most of them, must pass too. A
  * leading `-` would read as an option and a leading `/` as a path in Git Bash.
+ * Spacing modifier letters such as `ʺ` are refused because Windows maps them
+ * to quotes.
  */
 export function shellArgument(value: string): string | null {
   if (
