@@ -7,7 +7,7 @@ Skill Layer has two parts that never talk to each other:
 
 ## Local setup
 
-1. Use Node 26, the version in `.node-version`. The published CLI also supports Node 22.22+ and 24, as declared in `engines`. The 22 floor follows React Router, the highest floor among the runtime dependencies.
+1. Use Node 26, the version in `.node-version`. The published CLI also supports Node 22.22+ and 24, as declared in `engines`. Its runtime dependencies are `yaml`, which the CLI uses, and `isbot`, which React Router's build requires in `dependencies` and otherwise installs itself. Everything else is a dev dependency, because the audit page and the hosted server build bundle what they use.
 2. Run `npm ci`.
 3. Copy `.env.example` to `.env.local` and add the development Supabase project's URL and publishable key.
 4. Run `npm run dev` and open `http://127.0.0.1:5173`.
