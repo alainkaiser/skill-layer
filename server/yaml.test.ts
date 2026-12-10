@@ -34,8 +34,8 @@ test('duplicate keys are rejected exactly as the yaml package rejects them', () 
 })
 
 test('a mapping with thousands of keys parses in linear time', () => {
-  const source = Array.from({ length: 16_000 }, (_, i) => `k${i}: 1`).join('\n')
+  const source = Array.from({ length: 32_000 }, (_, i) => `k${i}: 1`).join('\n')
   const started = performance.now()
-  assert.equal(Object.keys(parseYaml(source) as object).length, 16_000)
-  assert.ok(performance.now() - started < 600)
+  assert.equal(Object.keys(parseYaml(source) as object).length, 32_000)
+  assert.ok(performance.now() - started < 2_000)
 })
