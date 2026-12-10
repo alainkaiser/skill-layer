@@ -177,3 +177,19 @@ test('skill-check and broken-link prompts carry the specific evidence', () => {
   )
   assert.match(broken, /wait for my approval/)
 })
+
+test('bidirectional controls in scanned paths are escaped in prompts', () => {
+  const path = '/home/me/.agents/skills/safe\u202eexe.md\u2066x/SKILL.md'
+  const prompt = findingPrompt(
+    {
+      ...report,
+      entries: [
+        report.entries[0],
+        { ...report.entries[1], path, target: path },
+      ],
+    },
+    report.findings[0],
+  )
+  assert.ok(!/[\u202e\u2066]/.test(prompt))
+  assert.ok(prompt.includes('safe\\u202eexe.md\\u2066x'))
+})

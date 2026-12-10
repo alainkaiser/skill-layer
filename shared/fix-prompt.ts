@@ -13,8 +13,14 @@ import {
   visibilityLabels,
 } from './harnesses.js'
 
-// Quoting keeps scanned names and paths visibly separate from the request text.
-const quote = (value: string) => JSON.stringify(value)
+// Quoting keeps scanned names and paths visibly separate from the request text;
+// escaping bidirectional controls and line separators keeps them from reordering it.
+const quote = (value: string) =>
+  JSON.stringify(value).replace(
+    /[\p{Bidi_Control}\u2028\u2029]/gu,
+    (character) =>
+      `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  )
 
 export const findingTitles: Record<AuditFinding['kind'], string> = {
   conflict: 'Different definitions',
