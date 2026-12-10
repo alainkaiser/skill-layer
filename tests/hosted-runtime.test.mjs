@@ -696,6 +696,17 @@ test('a sign-in whose verification fails after the code exchange lands on home r
   }
 })
 
+test('the landing page names the configured origin, not a fixed domain', async () => {
+  const f = fixture()
+  try {
+    const html = await visibleText(await f.request('/'))
+    assert.match(html, />127\.0\.0\.1:5173\/</)
+    assert.doesNotMatch(html, /vercel\.app/)
+  } finally {
+    f.restore()
+  }
+})
+
 test('an unknown or inherited notice key renders the plain landing page', async () => {
   const f = fixture()
   try {

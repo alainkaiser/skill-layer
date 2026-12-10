@@ -670,7 +670,13 @@ function HowCell({
   )
 }
 
-export function Welcome({ notice }: { notice: string | null }) {
+export function Welcome({
+  notice,
+  origin,
+}: {
+  notice: string | null
+  origin: string
+}) {
   const [shared, setShared] = useState<
     { name: string; count: number } | { error: string } | null
   >(null)
@@ -833,7 +839,7 @@ export function Welcome({ notice }: { notice: string | null }) {
                 <div className="rounded-lg border border-border bg-code px-3 py-2.5 font-mono text-[12px]">
                   <p className="truncate">
                     <span className="text-muted-foreground">
-                      skill-layer-five.vercel.app/
+                      {new URL(origin).host}/
                     </span>
                     <span className="text-accent-foreground">
                       #collection=XZBLDoIwDIav0nTGJ
