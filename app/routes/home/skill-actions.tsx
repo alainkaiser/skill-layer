@@ -63,7 +63,7 @@ export function SkillActions({
                   const [command] = skillCommands([skill])
                   if (!command) {
                     toast.error(
-                      `${skill.title} has no safe install command: its name or source contains characters a terminal could run as code.`,
+                      `${skill.title} has no install command: its install name or source contains characters that can't be quoted safely for every shell.`,
                     )
                     return
                   }

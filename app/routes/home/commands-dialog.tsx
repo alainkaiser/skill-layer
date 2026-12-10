@@ -169,8 +169,9 @@ export function CommandsDialog({
                 role="alert"
                 className="field-copy mb-2 rounded-md border border-destructive/25 bg-destructive/5 p-3 text-destructive"
               >
-                Some names or sources contain characters a terminal could run as
-                code. Remove those skills to copy commands for the rest.
+                Some install names or sources contain characters that can't be
+                quoted safely for every shell. Remove those skills to copy
+                commands for the rest.
               </p>
             )}
             <ul ref={listRef} className="divide-y divide-border">
@@ -202,7 +203,11 @@ export function CommandsDialog({
                         id={`${reasonId}-unsafe-${index}`}
                         className="field-copy w-full text-destructive"
                       >
-                        No safe install command for this name or source.
+                        Install name{' '}
+                        <code className="wrap-anywhere font-mono">
+                          {skill.name}
+                        </code>{' '}
+                        or its source can't be quoted safely for every shell.
                       </p>
                     )}
                   </div>
