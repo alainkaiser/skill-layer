@@ -16,6 +16,10 @@ select pg_temp.assert_true(not public.library_valid_text(to_jsonb(' a'::text), 2
 select pg_temp.assert_true(public.library_valid_text(to_jsonb(E'a\nb'::text), 200, false, false), 'allowed text newline');
 select pg_temp.assert_true(not public.library_valid_text(to_jsonb(E'a\nb'::text), 200, false, true), 'identifier newline');
 select pg_temp.assert_true(not public.library_valid_document(jsonb_build_object('version',1,'revision',0,'skills',jsonb_build_array(jsonb_build_object('id','a','name','n','title','t','description',repeat('x',8192),'source','s','collections','[]'::jsonb)),'collections', (select jsonb_agg(jsonb_build_object('id',i::text,'name',repeat('a',200))) from generate_series(1,1001) i))), 'entry limit');
+set local statement_timeout = '1s';
+select pg_temp.assert_true(not public.library_valid_document(('{"version":1,"revision":0,"skills":[],"collections":[' || repeat('[', 600) || repeat('"' || repeat('x', 1022) || '",', 1024) || '1' || repeat(']', 600) || ']}')::jsonb), 'deep nesting rejected before recursion');
+set local statement_timeout = 0;
+select pg_temp.assert_true(public.library_valid_document('{"version":1,"revision":0,"skills":[{"id":"s","name":"n","title":"t","description":"","source":"s","collections":["c"]}],"collections":[{"id":"c","name":"C"}]}'::jsonb), 'skill in a collection');
 
 select pg_temp.assert_true(not has_function_privilege('anon', 'public.save_library(uuid,bigint,jsonb,boolean)', 'execute'), 'anonymous RPC execution denied');
 select pg_temp.assert_true(has_function_privilege('authenticated', 'public.save_library(uuid,bigint,jsonb,boolean)', 'execute'), 'authenticated RPC execution allowed');
