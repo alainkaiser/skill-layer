@@ -14,7 +14,7 @@ Developers who work with more than one coding agent (Claude Code, Codex, Grok Bu
 
 Skill Layer has two parts that never talk to each other:
 
-- **The hosted library** (skill-layer-five.vercel.app). Sign in with GitHub, paste a public GitHub repository, a skills.sh link or an `npx skills add` command, and the skills are saved as references. Group them into collections by kind of work, select skills or a whole collection, and copy the `npx skills add` commands for a project. Collections can be shared by link.
+- **The hosted library**. Sign in with GitHub, paste a public GitHub repository, a skills.sh link or an `npx skills add` command, and the skills are saved as references. Group them into collections by kind of work, select skills or a whole collection, and copy the `npx skills add` commands for a project. Collections can be shared by link.
 - **The local audit** (`npx skill-layer`). A read-only scan of the skill folders on the user's machine that shows which tool (Claude Code, Codex, Grok Build, Grok Build CLI) reads which copy, where copies with the same name disagree, what won't travel (metadata problems, format departures, missing linked files), and writes a fix prompt for the coding agent the user chooses. Report in the browser on 127.0.0.1, in the terminal, or as JSON.
 
 Success: the skills worth reusing are one paste away from any project, and the user knows which copy each agent picks up.

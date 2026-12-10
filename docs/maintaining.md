@@ -62,9 +62,30 @@ Both projects are on the free plan, which pauses a project after about a week wi
 2. Apply new migrations to development, verify, then apply them to production.
 3. Publish the audit with `npm publish` from a clean checkout of the release commit on `develop`. `prepack` rebuilds `dist/` and `build/`. The welcome page tells visitors to run `npx skill-layer`, so publish before production deploys it.
 4. Merge `develop` into `main` after its Check workflow passes. Vercel deploys `main` to production.
-5. To open the library to everyone, turn off Vercel Authentication for production under Deployment Protection. Keep previews protected.
+5. To open the library to everyone, follow step 5 of [Custom domain](#custom-domain). Keep previews protected.
 
 To try the package before publishing, run `npm pack` and then `npx --package /absolute/path/skill-layer-<version>.tgz skill-layer`.
+
+## Custom domain
+
+The app trusts exactly one origin, `SKILL_LAYER_ORIGIN`. Every other host gets HTTP 400, sign-in redirects only to that origin, and the welcome page and link previews show its host. Moving production to a new domain:
+
+1. In Vercel, add the domain to the project for Production and finish its DNS verification.
+2. In the production Supabase project, under Authentication → URL Configuration, add `https://<domain>/auth/callback` to Redirect URLs. Keep the old callback until step 6.
+3. In Vercel, set `SKILL_LAYER_ORIGIN` for Production to `https://<domain>`, with no trailing slash, and redeploy production. Environment variable changes apply only to new deployments. From here until step 4 the old host answers 400.
+4. In Vercel, under Domains, set `skill-layer-five.vercel.app` to redirect to `<domain>` with status 308. Browsers keep the `#collection=` fragment across the redirect, so shared links keep working.
+5. Under Deployment Protection, change Vercel Authentication from All Deployments to Standard Protection. Production custom domains become public; previews and generated deployment URLs stay protected.
+6. In Supabase, set Site URL to `https://<domain>` and remove the `skill-layer-five.vercel.app` callback from Redirect URLs. Redirect URLs must be exact, with no `*` wildcard.
+7. In the production GitHub OAuth app, set the homepage URL to `https://<domain>`. The authorization callback stays `https://<project-ref>.supabase.co/auth/v1/callback`.
+8. Replace the old URL in `README.md` and in the environments table above.
+
+Then check the move:
+
+1. In a private window, open `https://skill-layer-five.vercel.app/#collection=test` and confirm the address bar shows `https://<domain>/#collection=test`. If Vercel's login page appears instead, protection runs before the redirect. Links shared before launch then stop working, which only affects people who could already pass Vercel Authentication.
+2. Sign in on the new domain and confirm the library loads.
+3. Share a collection and open the link in a private window.
+
+Session cookies belong to one host, so everyone signs in once more on the new domain. Libraries are unaffected, because they belong to the GitHub account.
 
 ## Design tooling
 
