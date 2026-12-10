@@ -38,7 +38,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <Meta />
-        <Links />
+        {/* Links would copy the CSP nonce, which browsers hide after load, so
+            hydration would report a mismatch; 'self' already allows them. */}
+        <Links nonce="" />
       </head>
       <body>
         <div className="isolate">{children}</div>

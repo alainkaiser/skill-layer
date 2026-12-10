@@ -111,6 +111,10 @@ test('static files have MIME types and SPA fallback excludes missing files', asy
     const response = await fetch(`${app.url}${path}`)
     assert.equal(response.status, 200)
     assert.match(response.headers.get('content-type') ?? '', /text\/html/)
+    assert.match(
+      response.headers.get('content-security-policy') ?? '',
+      /^default-src 'self';.*frame-ancestors 'none'/,
+    )
     assert.match(await response.text(), /Skill Layer/)
   }
   const script = await fetch(`${app.url}/entry.js`)
