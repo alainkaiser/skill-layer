@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process'
 import { readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { resolve } from 'node:path'
+import { resolve, win32 } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs, styleText } from 'node:util'
 import { auditSkills } from './audit.js'
@@ -73,19 +73,23 @@ function defaultProject(cwd: string): string | undefined {
   return folder === realpathSync(homedir()) ? undefined : folder
 }
 
+export function browserCommand(
+  url: string,
+  platform: NodeJS.Platform = process.platform,
+  systemRoot = process.env.SystemRoot,
+): [string, string[]] {
+  if (platform === 'darwin') return ['open', [url]]
+  if (platform !== 'win32') return ['xdg-open', [url]]
+  // Windows looks for a bare program name in the current folder first.
+  if (!systemRoot) throw new Error('SystemRoot is not set.')
+  return [
+    win32.join(systemRoot, 'System32', 'rundll32.exe'),
+    ['url.dll,FileProtocolHandler', url],
+  ]
+}
+
 async function openBrowser(url: string) {
-  let command: string
-  let args: string[]
-  if (process.platform === 'darwin') {
-    command = 'open'
-    args = [url]
-  } else if (process.platform === 'win32') {
-    command = 'rundll32.exe'
-    args = ['url.dll,FileProtocolHandler', url]
-  } else {
-    command = 'xdg-open'
-    args = [url]
-  }
+  const [command, args] = browserCommand(url)
   await new Promise<void>((resolveOpened, reject) => {
     const child = spawn(command, args, {
       stdio: 'ignore',
