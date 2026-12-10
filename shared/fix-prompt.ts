@@ -89,7 +89,7 @@ function coverage(report: AuditReport) {
       `Incomplete locations: ${partial.map((root) => quote(root.path)).join(', ')}.`,
     )
   if (report.nestedSearch.status === 'partial')
-    lines.push(report.nestedSearch.message)
+    lines.push(`Nested folder search: ${quote(report.nestedSearch.message)}`)
   const settings = report.settings.filter(
     (source) => source.status === 'partial' || source.status === 'unreadable',
   )
