@@ -2,7 +2,7 @@
 -- straight to save_library could exhaust server memory. Bound size and depth first.
 create or replace function public.library_valid_document(v jsonb) returns boolean
 language plpgsql immutable set search_path = pg_catalog as $$
-declare item jsonb; member jsonb; collection_ids text[] := '{}'; skill_ids text[] := '{}'; members text[]; id text;
+declare item jsonb; collection_ids text[] := '{}'; skill_ids text[] := '{}'; id text;
 begin
   if jsonb_typeof(v) is distinct from 'object'
     or (select count(*) from jsonb_object_keys(v)) <> 4
@@ -40,13 +40,22 @@ begin
       or jsonb_typeof(item->'collections') is distinct from 'array' then return false; end if;
     id := item->>'id';
     if id = any(skill_ids) or jsonb_array_length(item->'collections') > 1000 then return false; end if;
-    skill_ids := array_append(skill_ids, id); members := '{}';
-    for member in select value from jsonb_array_elements(item->'collections') loop
-      if not public.library_valid_text(member, 200, false, true) then return false; end if;
-      id := member #>> '{}';
-      if id = any(members) or not (id = any(collection_ids)) then return false; end if;
-      members := array_append(members, id);
-    end loop;
+    skill_ids := array_append(skill_ids, id);
   end loop;
+  -- Memberships are checked as sets, since scanning arrays once per membership is quadratic. A member
+  -- must be a string equal to a collection id, which has already passed the same text check.
+  if exists (
+    select from jsonb_array_elements(v->'skills') as skill(item),
+      jsonb_array_elements(skill.item->'collections') as membership(value)
+    where jsonb_typeof(membership.value) <> 'string'
+  ) or exists (
+    select from jsonb_array_elements(v->'skills') with ordinality as skill(item, position),
+      jsonb_array_elements_text(skill.item->'collections') as membership(id)
+    group by skill.position, membership.id having count(*) > 1
+  ) or exists (
+    select from jsonb_array_elements(v->'skills') as skill(item),
+      jsonb_array_elements_text(skill.item->'collections') as membership(id)
+    where membership.id not in (select unnest(collection_ids))
+  ) then return false; end if;
   return true;
 end $$;
