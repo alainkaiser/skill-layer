@@ -376,6 +376,26 @@ test('a tree link on a branch whose name contains slashes resolves that branch',
   )
 })
 
+test('a tree link with many path segments spends at most eight GitHub API calls', async () => {
+  const remote = fixture()
+  const missing = () => Response.json({ message: 'No commit' }, { status: 404 })
+  const segments = Array.from({ length: 50 }, (_, index) => `d${index}`)
+  for (let taken = 1; taken <= segments.length; taken++)
+    remote.responses.set(
+      `${apiBase}/commits/${encodeURIComponent(segments.slice(0, taken).join('/'))}`,
+      missing,
+    )
+  await assert.rejects(
+    remote.resolve(`https://github.com/acme/skills/tree/${segments.join('/')}`),
+    { status: 422, message: /GitHub API limit/ },
+  )
+  assert.equal(
+    remote.requests.filter(({ url }) => url.startsWith(apiBase)).length,
+    limits.apiRequests,
+  )
+  assert.equal(limits.apiRequests, 8)
+})
+
 test('deduplicates identical paths without hiding distinct skills with colliding names', async () => {
   const remote = fixture({ 'one/SKILL.md': webSkill, 'two/SKILL.md': webSkill })
   remote.responses.set(`${apiBase}/git/trees/${commitSha}?recursive=1`, () =>
