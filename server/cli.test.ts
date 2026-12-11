@@ -8,7 +8,7 @@ test('Windows opens the browser with rundll32 from the system folder, never the 
     'C:\\Windows\\System32\\rundll32.exe',
     ['url.dll,FileProtocolHandler', url],
   ])
-  assert.throws(() => browserCommand(url, 'win32', undefined), /SystemRoot/)
+  assert.throws(() => browserCommand(url, 'win32', ''), /SystemRoot/)
   assert.deepEqual(browserCommand(url, 'darwin'), ['open', [url]])
   assert.deepEqual(browserCommand(url, 'linux'), ['xdg-open', [url]])
 })
