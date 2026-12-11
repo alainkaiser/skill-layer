@@ -1,0 +1,15 @@
+{
+  "id": "skill-discovery",
+  "title": "Skill discovery",
+  "extractor": {
+    "sources": [".github/projections/skill-discovery/extract.mjs"],
+    "access": "files",
+    "command": ["node", ".github/projections/skill-discovery/extract.mjs"]
+  },
+  "execution": {
+    "determinism": "pure",
+    "scope": ["shared/harnesses.ts", "shared/audit.ts", "package.json"]
+  },
+  "relevance": ["shared/harnesses.ts", "shared/audit.ts"],
+  "renderer": "graph-horizontal"
+}
