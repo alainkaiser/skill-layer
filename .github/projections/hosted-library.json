@@ -1,0 +1,15 @@
+{
+  "id": "hosted-library",
+  "title": "Hosted library access",
+  "extractor": {
+    "sources": [".github/projections/hosted-library/extract.mjs"],
+    "access": "files",
+    "command": ["node", ".github/projections/hosted-library/extract.mjs"]
+  },
+  "execution": {
+    "scope": ["supabase/migrations"],
+    "determinism": "pure"
+  },
+  "relevance": ["supabase/migrations/**"],
+  "renderer": "architecture"
+}
