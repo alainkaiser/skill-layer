@@ -1,10 +1,14 @@
 import { Check, Copy, Terminal, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Button } from '~/components/ui/button'
 import { Dialog, DialogContent } from '~/components/ui/dialog'
 import { Path } from '~/components/ui/path'
 import type { Skill } from '~/data/library'
-import { skillCommands, skillNameCollisions } from '~/lib/commands'
+import {
+  skillCommands,
+  skillNameCollisions,
+  skillsWithoutCommands,
+} from '~/lib/commands'
 
 export function CommandsDialog({
   skills,
@@ -27,9 +31,11 @@ export function CommandsDialog({
   const conflictingNames = new Map<string, string>()
   for (const [name, items] of collisions)
     for (const skill of items) conflictingNames.set(skill.id, name)
+  const unsafe = new Set(skillsWithoutCommands(skills).map((skill) => skill.id))
   const commands = skillCommands(skills)
   const text = commands.join('\n\n')
   const listRef = useRef<HTMLUListElement>(null)
+  const reasonId = useId()
   const selectionTitleRef = useRef<HTMLHeadingElement>(null)
   const codeRef = useRef<HTMLTextAreaElement>(null)
   const copyRef = useRef<HTMLButtonElement>(null)
@@ -123,7 +129,11 @@ export function CommandsDialog({
                 />
               ) : (
                 <p className="field-copy p-4 text-muted-foreground">
-                  Resolve the conflicting skills below.
+                  {collisions.length && unsafe.size
+                    ? 'Resolve the conflicting skills and remove the unsafe ones below.'
+                    : collisions.length
+                      ? 'Resolve the conflicting skills below.'
+                      : 'Remove the skills marked below.'}
                 </p>
               )}
             </section>
@@ -154,6 +164,16 @@ export function CommandsDialog({
                 before copying commands.
               </p>
             )}
+            {unsafe.size > 0 && (
+              <p
+                role="alert"
+                className="field-copy mb-2 rounded-md border border-destructive/25 bg-destructive/5 p-3 text-destructive"
+              >
+                Some install names or sources contain characters that can't be
+                quoted safely for every shell. Remove those skills to copy
+                commands for the rest.
+              </p>
+            )}
             <ul ref={listRef} className="divide-y divide-border">
               {skills.map((skill, index) => (
                 <li
@@ -168,11 +188,26 @@ export function CommandsDialog({
                       <Path value={skill.source} />
                     </p>
                     {conflictingNames.has(skill.id) && (
-                      <p className="field-copy w-full text-destructive">
+                      <p
+                        id={`${reasonId}-conflict-${index}`}
+                        className="field-copy w-full text-destructive"
+                      >
                         Conflicting install name:{' '}
                         <code className="wrap-anywhere font-mono">
                           {conflictingNames.get(skill.id)}
                         </code>
+                      </p>
+                    )}
+                    {unsafe.has(skill.id) && (
+                      <p
+                        id={`${reasonId}-unsafe-${index}`}
+                        className="field-copy w-full text-destructive"
+                      >
+                        Install name{' '}
+                        <code className="wrap-anywhere font-mono">
+                          {skill.name}
+                        </code>{' '}
+                        or its source can't be quoted safely for every shell.
                       </p>
                     )}
                   </div>
@@ -180,6 +215,15 @@ export function CommandsDialog({
                     variant="ghost"
                     size="icon"
                     aria-label={`Remove ${skill.title} (${skill.source}) from ${scope.kind === 'selection' ? 'selection' : 'these commands'}`}
+                    aria-describedby={
+                      [
+                        conflictingNames.has(skill.id) &&
+                          `${reasonId}-conflict-${index}`,
+                        unsafe.has(skill.id) && `${reasonId}-unsafe-${index}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' ') || undefined
+                    }
                     onClick={() => {
                       const buttons =
                         listRef.current?.querySelectorAll('button')

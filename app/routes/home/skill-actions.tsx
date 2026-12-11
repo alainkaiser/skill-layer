@@ -60,10 +60,15 @@ export function SkillActions({
             >
               <Menu.Item
                 onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(
-                      skillCommands([skill])[0],
+                  const [command] = skillCommands([skill])
+                  if (!command) {
+                    toast.error(
+                      `${skill.title} has no install command: its install name or source contains characters that can't be quoted safely for every shell.`,
                     )
+                    return
+                  }
+                  try {
+                    await navigator.clipboard.writeText(command)
                     toast.success(`Install command for ${skill.title} copied.`)
                   } catch {
                     toast.error(

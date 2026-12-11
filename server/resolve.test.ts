@@ -188,9 +188,10 @@ test('rejects shell injection and malformed commands before any network request'
 
 test('generated commands preserve quoted literal skill names when captured again', async () => {
   for (const name of [
-    'Design & UX',
-    "design's $(printf BAD); `printf BAD`",
-    'Review | improve <code>',
+    'Design UX',
+    "design's kit",
+    'Designer’s kit',
+    'Café #2',
   ]) {
     const remote = fixture({
       'skills/design/SKILL.md': `---\nname: ${JSON.stringify(name)}\ndescription: Review code.\n---\n`,
@@ -211,6 +212,26 @@ test('generated commands preserve quoted literal skill names when captured again
       .selectors,
     [{ kind: 'name', value: 'Design & UX' }],
   )
+})
+
+test('skills whose names a shell could run as code resolve but get no command', async () => {
+  for (const name of [
+    'Design & UX',
+    "design's $(printf BAD); `printf BAD`",
+    'Review | improve <code>',
+  ]) {
+    const remote = fixture({
+      'skills/design/SKILL.md': `---\nname: ${JSON.stringify(name)}\ndescription: Review code.\n---\n`,
+    })
+    const { skills } = await remote.resolve('acme/skills')
+    assert.equal(skills[0]?.name, name)
+    assert.deepEqual(
+      skillCommands(
+        skills.map((skill) => ({ ...skill, id: 'design', collections: [] })),
+      ),
+      [],
+    )
+  }
 })
 
 test('ambiguous repository paths cannot produce commands targeting another source', async () => {
