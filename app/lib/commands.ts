@@ -54,5 +54,5 @@ export function sourceUrl(source: string): string | null {
   const [, owner, repo, path, ref] = match
   const base = `https://github.com/${owner}/${repo}`
   if (!path && !ref) return base
-  return `${base}/tree/${ref ?? 'HEAD'}${path}`
+  return `${base}/tree/${ref ?? 'HEAD'}${path.split('/').map(encodeURIComponent).join('/')}`
 }

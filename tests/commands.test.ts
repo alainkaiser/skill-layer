@@ -101,4 +101,11 @@ test('saved sources link to their GitHub folder at the saved ref', () => {
     'https://github.com/owner/repo/tree/release%2Fv1/skills/a',
   )
   assert.equal(sourceUrl('https://example.com/x'), null)
+  for (const dots of ['%2e%2e', '%2E%2E']) {
+    const url = sourceUrl(
+      `anthropics/skills/${dots}/${dots}/${dots}/${dots}/attacker/evil`,
+    )
+    assert.ok(url)
+    assert.match(new URL(url).pathname, /^\/anthropics\/skills\/tree\/HEAD\//)
+  }
 })
