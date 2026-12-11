@@ -31,6 +31,12 @@ jobs:
       - run: docker pull postgres:17-alpine
       - run: npm run test:database
       - run: npm run check:package
+      - uses: githubnext/projections@b51f670997b375db50d1e1253d02aa03e5f72b9f
+        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'push') }}
+        continue-on-error: true
+        with:
+          version: v0.4.0
+          trust: true
 
   cli-oldest-node:
     name: CLI on the oldest supported Node
