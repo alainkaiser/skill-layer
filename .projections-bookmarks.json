@@ -1,0 +1,55 @@
+{
+  "format": "projections.bookmarks",
+  "version": 0,
+  "bookmarks": [
+    {
+      "id": "workspace-dependencies-cb3c3df5",
+      "title": "feat: host personal libraries with a separate local audit",
+      "projectionId": "workspace-dependencies",
+      "before": "9150afd53f6fe40d825c6c67e136325f88a57dc9",
+      "after": "cb3c3df55f1efd1a310aec6059a7a936483ecef6"
+    },
+    {
+      "id": "workspace-dependencies-b49bccb1",
+      "title": "build: trim runtime packages and include bundled licenses",
+      "projectionId": "workspace-dependencies",
+      "before": "5b1758b629e60896029b088dc3111c5e53bc32ba",
+      "after": "b49bccb12987c55fd5c44ad10bc0d62ebfce0c41"
+    },
+    {
+      "id": "workspace-dependencies-c89a9039",
+      "title": "feat: add local skill library and command preparation",
+      "projectionId": "workspace-dependencies",
+      "before": "7e152e1f45d17b73bb910e79b874e8df4be71591",
+      "after": "c89a9039dc7a5df7a233bfd27a4f092a84c89928"
+    },
+    {
+      "id": "skill-discovery-80d17ff",
+      "title": "feat!: model grok build and its cli in the audit",
+      "projectionId": "skill-discovery",
+      "before": "bd9d302ef04ee7ef43d92bdccbeffe8aab8de774",
+      "after": "80d17ff474eea0203d48d42b39f31056a5de6538"
+    },
+    {
+      "id": "skill-discovery-abf3b21",
+      "title": "feat: match codex discovery and flag folders the audit can't open",
+      "projectionId": "skill-discovery",
+      "before": "e43e53a17907df3af31fb5f102e437ea0992c2f9",
+      "after": "abf3b21bfa4175c20859115c03d8b3dff50f7072"
+    },
+    {
+      "id": "hosted-library-d782c50",
+      "title": "feat: delete libraries with their account and tighten policy plans",
+      "projectionId": "hosted-library",
+      "before": "b861b06de405592e80ee2de06643ad43d9ac4db4",
+      "after": "d782c507a9f4a38c45444c986dddeba4b9fad69d"
+    },
+    {
+      "id": "http-surface-cdde57b",
+      "title": "feat: add social previews and polish the landing page",
+      "projectionId": "http-surface",
+      "before": "4803c5abda78247b0370a1860bc8e25b3c8c441e",
+      "after": "cdde57ba5007ce364495e248fbf896398a5cd2c9"
+    }
+  ]
+}
