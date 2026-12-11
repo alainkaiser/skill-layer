@@ -11,5 +11,5 @@
     "scope": ["shared/harnesses.ts", "shared/audit.ts", "package.json"]
   },
   "relevance": ["shared/harnesses.ts", "shared/audit.ts"],
-  "renderer": "architecture"
+  "renderer": "graph-horizontal"
 }
