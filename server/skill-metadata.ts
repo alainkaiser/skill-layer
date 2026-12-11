@@ -1,6 +1,6 @@
 import { posix } from 'node:path'
-import { parseDocument } from 'yaml'
 import { hasControlCharacters } from '../shared/library-schema.js'
+import { parseYaml } from './yaml.js'
 
 export type SkillProblem = { kind: 'metadata' | 'portability'; message: string }
 export type SkillFlags = {
@@ -35,13 +35,6 @@ const grokBuildColors = [
   'brand',
 ]
 const claudeBooleans = /^(?:true|false|yes|no|on|off|1|0)$/i
-
-export function parseYaml(source: string): unknown {
-  const document = parseDocument(source, { strict: true, uniqueKeys: true })
-  if (document.errors.length || document.warnings.length)
-    throw new Error('Invalid YAML')
-  return document.toJS({ maxAliasCount: 50 })
-}
 
 function isMapping(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)

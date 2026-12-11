@@ -32,9 +32,9 @@ import {
   codexReading,
   linkedPaths,
   openaiPolicy,
-  parseYaml,
   readMetadata,
 } from './skill-metadata.js'
+import { parseYaml } from './yaml.js'
 
 const limits = {
   entries: 5000,
