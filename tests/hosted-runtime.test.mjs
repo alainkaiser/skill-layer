@@ -268,6 +268,11 @@ test('SDK cookies and protected library actions bind requests to the verified ac
             cookie.includes('auth-token') && /; HttpOnly/i.test(cookie),
         ),
     )
+    for (const cookie of [
+      ...login.headers.getSetCookie(),
+      ...callback.headers.getSetCookie(),
+    ].filter((cookie) => !/Max-Age=0(?:;|$)/i.test(cookie)))
+      assert.match(cookie, /; Max-Age=2592000(?:;|$)/i)
     assert.match(callback.headers.get('cache-control'), /no-store/)
     const saved = await f.request('/api/library', {
       method: 'PUT',
@@ -417,6 +422,15 @@ test('SDK refresh propagates its replacement session cookie', async () => {
         ...callback.headers.getSetCookie(),
         ...session.headers.getSetCookie(),
       ].some((cookie) => cookie.includes('auth-token')),
+    )
+    assert.ok(
+      session.headers
+        .getSetCookie()
+        .some(
+          (cookie) =>
+            cookie.includes('auth-token') &&
+            /; Max-Age=2592000(?:;|$)/i.test(cookie),
+        ),
     )
     assert.match(session.headers.get('cache-control'), /no-store/)
   } finally {

@@ -9,6 +9,11 @@ import {
 } from '@supabase/supabase-js'
 import { createContext, type MiddlewareFunction } from 'react-router'
 
+// @supabase/ssr writes every session cookie with a 400-day Max-Age and ignores
+// cookieOptions.maxAge. Each token refresh rewrites the cookie, so this is the
+// time without a visit after which the browser forgets the session.
+const sessionCookieMaxAge = 30 * 24 * 60 * 60
+
 const endedSessionCodes = new Set([
   'bad_jwt',
   'refresh_token_already_used',
@@ -76,10 +81,14 @@ function requestScope(request: Request) {
       getAll: () => [...cookies].map(([name, value]) => ({ name, value })),
       setAll: (values, headers) => {
         for (const { name, value, options } of values) {
+          const removal = options?.maxAge === 0
           cookies.set(name, value)
           outgoing.set(name, {
-            header: serializeCookieHeader(name, value, options),
-            removal: options?.maxAge === 0,
+            header: serializeCookieHeader(name, value, {
+              ...options,
+              maxAge: removal ? 0 : sessionCookieMaxAge,
+            }),
+            removal,
           })
         }
         for (const [name, value] of Object.entries(headers ?? {}))
