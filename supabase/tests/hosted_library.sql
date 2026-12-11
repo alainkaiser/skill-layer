@@ -11,6 +11,9 @@ select pg_temp.assert_true(not public.library_valid_document('{"version":1,"revi
 select pg_temp.assert_true(not public.library_valid_document('{"version":1,"revision":0,"skills":[{"id":"a","name":"n","title":"t","description":"","source":"s","collections":["missing"]}],"collections":[]}'::jsonb), 'unknown membership');
 select pg_temp.assert_true(public.library_valid_text(to_jsonb(repeat('😀',100)), 200, false, true), 'UTF-16 at limit');
 select pg_temp.assert_true(not public.library_valid_text(to_jsonb(repeat('😀',101)), 200, false, true), 'UTF-16 over limit');
+set local statement_timeout = '3s';
+select pg_temp.assert_true(public.library_valid_document(jsonb_build_object('version',1,'revision',0,'skills',(select jsonb_agg(jsonb_build_object('id','s'||i,'name','n'||i,'title','t','description',repeat('é',8192),'source','s','collections','[]'::jsonb)) from generate_series(1,60) i),'collections','[]'::jsonb)), 'full-size descriptions validate in linear time');
+set local statement_timeout = 0;
 select pg_temp.assert_true(not public.library_valid_text(to_jsonb('a' || chr(8203)), 200, false, false), 'format control');
 select pg_temp.assert_true(not public.library_valid_text(to_jsonb(' a'::text), 200, false, true), 'identifier whitespace');
 select pg_temp.assert_true(public.library_valid_text(to_jsonb(E'a\nb'::text), 200, false, false), 'allowed text newline');
