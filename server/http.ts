@@ -241,6 +241,10 @@ export async function startServer(options: {
       response.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
       response.setHeader('Referrer-Policy', 'same-origin')
       response.setHeader('X-Frame-Options', 'DENY')
+      response.setHeader(
+        'Content-Security-Policy',
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+      )
       void handle(request, response).catch((error: unknown) => {
         if (response.headersSent) {
           response.destroy(error instanceof Error ? error : undefined)

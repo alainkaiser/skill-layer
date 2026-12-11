@@ -819,3 +819,32 @@ test('the signed-in page never shows a stored library that belongs to another ac
     f.restore()
   }
 })
+
+test('pages, including not-found pages, carry a per-request nonce policy that covers every script', async () => {
+  const f = fixture()
+  try {
+    const nonces = []
+    for (const path of ['/', '/nope']) {
+      const response = await f.request(path)
+      const policy = response.headers.get('Content-Security-Policy') ?? ''
+      const nonce = /'nonce-([^']+)'/.exec(policy)?.[1]
+      assert.ok(nonce, path)
+      nonces.push(nonce)
+      assert.match(
+        policy,
+        /form-action 'self' https:\/\/project\.supabase\.co https:\/\/github\.com/,
+      )
+      assert.match(policy, /frame-ancestors 'none'/)
+      assert.equal(response.headers.get('X-Frame-Options'), 'DENY', path)
+      const scripts = [
+        ...(await response.text()).matchAll(/<script\b[^>]*>/g),
+      ].map(([tag]) => tag)
+      assert.ok(scripts.length > 0, path)
+      for (const tag of scripts)
+        assert.ok(tag.includes(`nonce="${nonce}"`), tag)
+    }
+    assert.notEqual(nonces[0], nonces[1])
+  } finally {
+    f.restore()
+  }
+})

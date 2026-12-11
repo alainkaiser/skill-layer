@@ -48,6 +48,22 @@ function configuration() {
   return { url, key, origin }
 }
 
+// Sign-in posts to /auth/login, which redirects to Supabase and then GitHub;
+// browsers apply form-action to every redirect of a form submission.
+export function contentSecurityPolicy(nonce: string) {
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}'`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "connect-src 'self'",
+    `form-action 'self' ${configuration().url} https://github.com`,
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+    "object-src 'none'",
+  ].join('; ')
+}
+
 function requestScope(request: Request) {
   const { url, key, origin } = configuration()
   const cookies = new Map(
