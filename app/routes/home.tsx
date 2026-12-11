@@ -143,7 +143,7 @@ type ActiveDialog =
 export default function Home({ loaderData }: Route.ComponentProps) {
   switch (loaderData.kind) {
     case 'signed-out':
-      return <Welcome notice={loaderData.notice} />
+      return <Welcome notice={loaderData.notice} origin={loaderData.origin} />
     case 'session-unverified':
       return (
         <Recovery
