@@ -1,0 +1,31 @@
+{
+  "id": "http-surface",
+  "title": "HTTP surface",
+  "extractor": {
+    "sources": [".github/projections/http-surface/extract.mjs"],
+    "access": "files",
+    "command": ["node", ".github/projections/http-surface/extract.mjs"]
+  },
+  "execution": {
+    "determinism": "pure",
+    "scope": [
+      "server/http.ts",
+      "app/routes.ts",
+      "app/routes/home.tsx",
+      "app/routes/api.ts",
+      "app/routes/auth.ts",
+      "app/services/auth.server.ts",
+      "app/entry.server.tsx"
+    ]
+  },
+  "relevance": [
+    "server/http.ts",
+    "app/routes.ts",
+    "app/routes/home.tsx",
+    "app/routes/api.ts",
+    "app/routes/auth.ts",
+    "app/services/auth.server.ts",
+    "app/entry.server.tsx"
+  ],
+  "renderer": "architecture"
+}
