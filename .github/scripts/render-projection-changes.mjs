@@ -67,13 +67,22 @@ for (const { definition } of projections) {
   changed.push({ id, title, counts })
 }
 
+const status =
+  failed.length > 0
+    ? 'incomplete'
+    : changed.length > 0
+      ? 'changed'
+      : 'unchanged'
 const lines = [
   '<!-- projection-changes -->',
   '### Projections',
   '',
-  `This pull request changes ${changed.length} of ${projections.length} projections, compared with \`${short(base)}\`.`,
+  status === 'incomplete'
+    ? `Comparison incomplete. Compared ${changed.length + unchanged.length} of ${projections.length} projections with \`${short(base)}\`.`
+    : `This pull request changes ${changed.length} of ${projections.length} projections, compared with \`${short(base)}\`.`,
   '',
 ]
+if (failed.length > 0) lines.push(`Not compared: ${failed.join(', ')}.`, '')
 for (const { id, title, counts } of changed)
   lines.push(
     `#### ${title}: ${counts.join(', ')}`,
@@ -85,10 +94,12 @@ for (const { id, title, counts } of changed)
     '',
   )
 if (unchanged.length > 0) lines.push(`Unchanged: ${unchanged.join(', ')}.`, '')
-if (failed.length > 0) lines.push(`Not compared: ${failed.join(', ')}.`, '')
 lines.push(
   `<sub>Explore it in the viewer: \`git fetch origin ${head} && projections compare --all --trust --definition head ${short(base)}..${short(head)}\`</sub>`,
 )
-writeFileSync(join(output, 'comment.md'), `${lines.join('\n')}\n`)
+writeFileSync(
+  join(output, 'comment.json'),
+  JSON.stringify({ status, body: `${lines.join('\n')}\n` }),
+)
 
 if (failed.length > 0) throw new Error(`Could not compare ${failed.join(', ')}`)

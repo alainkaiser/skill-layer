@@ -26,6 +26,15 @@ const run = (command, args, cwd) =>
     stdio: ['ignore', 'pipe', 'inherit'],
   }).trim()
 
+const { status, body } = JSON.parse(
+  readFileSync(join(input, 'comment.json'), 'utf8'),
+)
+if (
+  !['changed', 'unchanged', 'incomplete'].includes(status) ||
+  typeof body !== 'string'
+)
+  throw new Error('Invalid projection comparison summary')
+
 const existing = run('gh', [
   'api',
   `repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments`,
@@ -33,13 +42,12 @@ const existing = run('gh', [
   '--jq',
   `.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("${marker}"))) | .id`,
 ]).split('\n')[0]
-const images = readdirSync(input).filter((name) => name.endsWith('.png'))
-
-if (images.length === 0 && !existing) {
+if (status === 'unchanged' && !existing) {
   console.log('No projection changed, and there is no comment to update.')
   process.exit(0)
 }
 
+const images = readdirSync(input).filter((name) => name.endsWith('.png'))
 const commitImages = () => {
   const checkout = mkdtempSync(join(tmpdir(), 'projection-changes-'))
   const git = (...args) => run('git', args, checkout)
@@ -75,7 +83,7 @@ const commitImages = () => {
   return git('rev-parse', 'HEAD')
 }
 
-let body = readFileSync(join(input, 'comment.md'), 'utf8')
+let comment = body
 if (images.length > 0) {
   let commit
   for (let attempt = 1; !commit; attempt++) {
@@ -86,14 +94,14 @@ if (images.length > 0) {
       console.log(`Push to ${branch} was rejected; retrying from its new tip.`)
     }
   }
-  body = body.replaceAll(
+  comment = body.replaceAll(
     '{{images}}',
     `https://github.com/${GITHUB_REPOSITORY}/raw/${commit}/${folder}`,
   )
 }
 
 const file = join(input, 'comment.final.md')
-writeFileSync(file, body)
+writeFileSync(file, comment)
 if (existing)
   run('gh', [
     'api',
