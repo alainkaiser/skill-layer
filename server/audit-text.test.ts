@@ -95,3 +95,12 @@ test('terminal report escapes control characters from folder names', async (t) =
   assert.ok(!text.includes('\u001b'), 'no raw escape byte')
   assert.match(text, /dir\\x1b\[31mred/)
 })
+
+test('terminal report escapes bidirectional controls from folder names', async (t) => {
+  const { base, skill } = await home(t)
+  await skill('.agents/skills', 'safe\u202eexe.md\u2066x', 'Body')
+  const report = await auditSkills({}, { home: base, systemRoots: [] })
+  const text = formatAuditReport(report, { home: base })
+  assert.ok(!/[\u202e\u2066]/.test(text), 'no raw bidirectional control')
+  assert.match(text, /safe\\u202eexe\.md\\u2066x/)
+})

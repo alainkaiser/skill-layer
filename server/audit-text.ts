@@ -18,14 +18,18 @@ const reviewKinds = [
   'claude-precedence',
 ] as const satisfies readonly AuditFinding['kind'][]
 
-/** Scanned names and paths are data; control characters must not reach the terminal. */
+/**
+ * Scanned names and paths are data: control characters must not reach the
+ * terminal, and bidirectional controls and line separators must not reorder
+ * or split what it shows.
+ */
 function safe(text: string) {
-  return Array.from(text, (character) => {
+  return text.replace(/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu, (character) => {
     const code = character.codePointAt(0) ?? 0
-    return code < 32 || (code >= 127 && code <= 159)
+    return code < 256
       ? `\\x${code.toString(16).padStart(2, '0')}`
-      : character
-  }).join('')
+      : `\\u${code.toString(16).padStart(4, '0')}`
+  })
 }
 
 function plural(count: number, one: string, many = `${one}s`) {
